@@ -7,7 +7,7 @@ API em Go para executar sequências de requests HTTP e comparar respostas para d
 - Core MVP implemented: suites, steps, sequential DUAL and SINGLE runs, snapshots, body diffs, and persisted latency/size deltas.
 - `go test ./...` passes on the current `chore/infra` branch.
 - Docker/Postgres smoke flow (Swagger UI, health/readiness, DUAL and SINGLE runs, diffs) last passed on 2026-11-05. Start the stack with `docker compose up -d --build`.
-- Known gaps: response HTTP status codes are stored but not included in diff comparisons; `extractors_json` is validated and persisted but not executed; `PUT`/`DELETE /steps/{id}` report success for a step that does not exist; Postgres databases that applied `001_init.sql` before its `CHECK` constraints were added do not have them. See [the status doc](context/planejamento-status.md).
+- Known gaps: response HTTP status codes are stored but not included in diff comparisons; `extractors_json` is validated and persisted but not executed; `PUT`/`DELETE /steps/{id}` report success for a step that does not exist. See [the status doc](context/planejamento-status.md).
 
 ## Documentation
 
@@ -60,14 +60,14 @@ Postgres will be running at `localhost:5432` with:
 
 ### SQLite
 ```bash
-goose -dir ./migrations sqlite ./data/shadow.db up
-goose -dir ./migrations sqlite ./data/shadow.db down
+goose -dir ./migrations/sqlite sqlite ./data/shadow.db up
+goose -dir ./migrations/sqlite sqlite ./data/shadow.db down
 ```
 
 ### Postgres
 ```bash
-goose -dir ./migrations postgres "postgres://user:pass@localhost/db?sslmode=disable" up
-goose -dir ./migrations postgres "postgres://user:pass@localhost/db?sslmode=disable" down
+goose -dir ./migrations/postgres postgres "postgres://user:pass@localhost/db?sslmode=disable" up
+goose -dir ./migrations/postgres postgres "postgres://user:pass@localhost/db?sslmode=disable" down
 ```
 
 ## API Endpoints
@@ -97,7 +97,7 @@ goose -dir ./migrations postgres "postgres://user:pass@localhost/db?sslmode=disa
 - `POST /runs/dual` - Start dual run (A vs B)
 - `POST /runs/single/start` - Start single run (capture before)
 - `POST /runs/{id}/continue` - Continue single run (capture after)
-- `GET /runs/{id}` - Get run status
+- `GET /runs/{id}` - Get run status (`RUNNING`, `WAITING_USER`, `COMPLETED`, or `FAILED` with the reason in `error`)
 - `GET /runs/{id}/diffs` - List diffs, each with the full compared responses in `before` / `after` (variant, status code, latency, bytes, hash and the complete body as JSON)
 
 ## Validations

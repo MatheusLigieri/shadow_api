@@ -216,7 +216,7 @@ Pendências para fechar o contrato funcional:
 - Comparar `status_code` junto com o body.
 - Implementar execução de extractors entre steps.
 - Responder 404 em `PUT`/`DELETE /steps/{id}` para step inexistente e validar a suite em `/suites/{id}/steps`.
-- Criar migration com as constraints de domínio para bancos que aplicaram a versão antiga de `001_init.sql`.
+- ~~Criar migration com as constraints de domínio~~ (feito: `003_run_failed_status.sql`).
 
 ---
 

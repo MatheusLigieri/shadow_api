@@ -23,7 +23,7 @@ if ! command -v goose &> /dev/null; then
 fi
 
 echo "🗄️  Running migrations..."
-goose -dir ./migrations sqlite ./data/shadow.db up
+goose -dir ./migrations/sqlite sqlite ./data/shadow.db up
 
 echo "✅ Setup complete!"
 echo ""

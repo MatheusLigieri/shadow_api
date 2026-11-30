@@ -46,7 +46,7 @@ Base funcional definida em [spec.md](spec.md).
 
 ---
 
-## 3) Status atual da implementação (2026-11-05)
+## 3) Status atual da implementação (2026-11-16)
 
 ### Entregue
 - Fundação Go, configuração YAML e interface de repositório.
@@ -62,6 +62,12 @@ Base funcional definida em [spec.md](spec.md).
 - **JSONs completos na comparação**: `GET /runs/{id}/diffs` passou a devolver, em cada diff, `before` e `after` com `variant`, `status_code`, `latency_ms`, `bytes`, `body_hash` e `body` inteiro (como JSON quando o body é JSON válido, senão string). Mapeamento: DUAL → A/B, SINGLE → BEFORE/AFTER, usando o snapshot mais recente por step+variant. Campos antigos (`diff_json`, `summary`, deltas) foram mantidos.
 - `GET /runs/{id}/diffs` agora responde `404` com payload JSON padrão quando a run não existe (antes devolvia `[]`).
 - OpenAPI atualizado (schema `ComparedResponse`, campos `before`/`after`, `404` em diffs). Testes novos: `TestDualRunDiffsReturnFullBodies` (upstreams fake A/B) e `TestListDiffsRunNotFound`.
+
+### Entregas de 2026-11-16
+- **Status `FAILED`**: quando um step falha (timeout, conexão recusada, cliente que desconecta), `POST /runs/dual`, `POST /runs/single/start` e `POST /runs/{id}/continue` gravam a run como `FAILED` com o motivo em `error_message` e devolvem a run com `status: FAILED` e `error`, no mesmo código de sucesso (201/200). O status é salvo com um contexto que não é cancelado pela desconexão do cliente. A execução continua presa ao request (item de execução assíncrona segue aberto).
+- **Erro ao salvar status**: se o banco não grava `COMPLETED`/`WAITING_USER`/`FAILED`, a API responde 500 e registra no log em vez de ignorar.
+- **Migration `003_run_failed_status`**: adiciona `FAILED` e `error_message` e recria os `CHECK` de `mode`/`status`/`variant`, corrigindo bancos que aplicaram a versão antiga da `001`. Postgres troca as constraints; SQLite recria `run` e `snapshot` e recusa rodar se `foreign_keys` estiver ligado (evita apagar snapshots e diffs em cascata).
+- **Migrations por dialeto**: `migrations/sqlite` e `migrations/postgres`, com `001`/`002` idênticas nas duas. `docker-compose.yml`, `setup.sh`, `setup.bat`, README e QUICKSTART apontam para a pasta certa.
 
 ### Entregas de 2026-11-05
 - **Erros padronizados**: todas as respostas 404/405 da API usam o payload JSON padrão, inclusive rotas desconhecidas; 405 envia o header `Allow`. `GET /suites/{id}` e `GET /runs/{id}` não expõem mais `sql: no rows in result set` e respondem `suite not found`/`run not found`.
@@ -88,14 +94,13 @@ Base funcional definida em [spec.md](spec.md).
 - Comparar `status_code` dos snapshots além do body. Atualmente ele é persistido, mas não influencia `passed`/`diff_json`.
 - Executar `extractors_json` para disponibilizar valores extraídos nos steps seguintes. Atualmente o campo é validado e persistido, mas o runner não o consome.
 - **Step ou suite inexistente**: `PUT /steps/{id}` responde `200` e `DELETE /steps/{id}` responde `204` mesmo sem step correspondente (o repositório não verifica `RowsAffected`); `GET /suites/{id}/steps` responde `[]` e `POST /suites/{id}/steps` não valida a suite antes do insert.
-- **Constraints ausentes em bancos antigos**: os `CHECK` de `mode`/`status`/`variant` foram adicionados editando `001_init.sql` (commit `4690c2b`). Bancos que já tinham aplicado a migration não os recebem; o volume Postgres local está nessa situação (confirmado em 2026-11-05). Requer uma nova migration, que também pode incluir o status `FAILED`.
 
 ### Riscos identificados na análise de 2026-10-16
 
 Robustez da execução:
-- **Run presa em `RUNNING`**: se qualquer step falha (timeout, DNS, conexão recusada), o handler devolve 500 mas nunca atualiza o status. Não existe estado `FAILED` no domínio nem na constraint da tabela `run` ([handlers.go](../internal/httpapi/handlers.go), `handleRunDual`/`handleRunSingleStart`/`continueRun`).
+- ~~Run presa em `RUNNING`~~: resolvido em 2026-11-16 com o status `FAILED` (ver entregas).
 - **Execução síncrona presa ao request**: o runner usa `r.Context()`; desconexão do cliente ou timeout de proxy cancela a run no meio, caindo no item anterior. Suites longas tendem a estourar timeouts de gateway.
-- **Erros ignorados**: retorno de `UpdateRunStatus` é descartado (`_ =`).
+- ~~Erros ignorados~~: resolvido em 2026-11-16; falha ao salvar o status responde 500 e vai para o log.
 - `latestSnapshot` no runner lista todos os snapshots da run a cada step (O(n²)); irrelevante hoje, cresce com suites grandes.
 
 Qualidade do diff ([diff.go](../internal/diff/diff.go)):
@@ -106,7 +111,7 @@ Qualidade do diff ([diff.go](../internal/diff/diff.go)):
 
 Testes:
 - Pacotes `runner` e `sqlrepo` não têm testes unitários; `runner` só é exercitado indiretamente por `TestDualRunDiffsReturnFullBodies`.
-- O schema de teste em `handlers_test.go` duplica as migrações manualmente e pode divergir delas.
+- ~~Schema de teste duplicado~~: resolvido em 2026-11-16; os testes aplicam `migrations/sqlite`.
 
 Segurança:
 - **SSRF**: a API faz requests para qualquer `base_a`/`base_b`/`base` enviado pelo usuário, sem autenticação, agora com CORS `*`. Não expor fora de rede interna/ambiente de teste.

@@ -17,7 +17,7 @@ services:
         condition: service_healthy
     networks:
       - shadow-network
-    command: ["/bin/sh", "-c", "cp /app/config.docker.yaml /app/config.yaml && ./goose -dir migrations postgres \"user=postgres password=postgres dbname=shadow_api host=postgres port=5432 sslmode=disable\" up && ./api"]
+    command: ["/bin/sh", "-c", "cp /app/config.docker.yaml /app/config.yaml && ./goose -dir migrations/postgres postgres \"user=postgres password=postgres dbname=shadow_api host=postgres port=5432 sslmode=disable\" up && ./api"]
 
   postgres:
     image: postgres:16-alpine
