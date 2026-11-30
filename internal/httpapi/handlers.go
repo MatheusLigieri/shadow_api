@@ -1,9 +1,11 @@
 package httpapi
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -184,17 +186,10 @@ func (h *Handler) handleRunDual(w http.ResponseWriter, r *http.Request) {
 	}
 
 	steps, err := h.repo.ListStepsBySuite(r.Context(), req.SuiteID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
+	if err == nil {
+		err = h.runner.RunDual(r.Context(), run, steps)
 	}
-	if err := h.runner.RunDual(r.Context(), run, steps); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	_ = h.repo.UpdateRunStatus(r.Context(), run.ID, "COMPLETED")
-	run.Status = "COMPLETED"
-	writeJSON(w, http.StatusCreated, run)
+	h.finishRun(w, r, run, err, "COMPLETED", http.StatusCreated)
 }
 
 func (h *Handler) handleRunSingleStart(w http.ResponseWriter, r *http.Request) {
@@ -244,17 +239,10 @@ func (h *Handler) handleRunSingleStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	steps, err := h.repo.ListStepsBySuite(r.Context(), req.SuiteID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
+	if err == nil {
+		err = h.runner.RunSingleBefore(r.Context(), run, steps)
 	}
-	if err := h.runner.RunSingleBefore(r.Context(), run, steps); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
-		return
-	}
-	_ = h.repo.UpdateRunStatus(r.Context(), run.ID, "WAITING_USER")
-	run.Status = "WAITING_USER"
-	writeJSON(w, http.StatusCreated, run)
+	h.finishRun(w, r, run, err, "WAITING_USER", http.StatusCreated)
 }
 
 func (h *Handler) handleRuns(w http.ResponseWriter, r *http.Request) {
@@ -402,17 +390,42 @@ func (h *Handler) continueRun(w http.ResponseWriter, r *http.Request, runID stri
 	}
 
 	steps, err := h.repo.ListStepsBySuite(r.Context(), run.SuiteID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+	if err == nil {
+		err = h.runner.RunSingleAfter(r.Context(), run, steps)
+	}
+	h.finishRun(w, r, run, err, "COMPLETED", http.StatusOK)
+}
+
+// finishRun saves how a run ended and writes the run as the response. A run
+// that failed is saved as FAILED with the reason, and is still returned with
+// successCode: the run exists and its status says what happened. Only a failure
+// to save the status is a 500.
+//
+// The status is written with a context that is not canceled when the client
+// disconnects, so an abandoned request does not leave the run stuck in RUNNING.
+func (h *Handler) finishRun(w http.ResponseWriter, r *http.Request, run *model.Run, runErr error, nextStatus string, successCode int) {
+	ctx := context.WithoutCancel(r.Context())
+
+	if runErr != nil {
+		reason := runErr.Error()
+		if err := h.repo.FailRun(ctx, run.ID, reason); err != nil {
+			log.Printf("run %s failed (%v) and saving FAILED failed: %v", run.ID, runErr, err)
+			writeError(w, http.StatusInternalServerError, errors.New("run failed and its FAILED status could not be saved"))
+			return
+		}
+		run.Status = "FAILED"
+		run.Error = &reason
+		writeJSON(w, successCode, run)
 		return
 	}
-	if err := h.runner.RunSingleAfter(r.Context(), run, steps); err != nil {
-		writeError(w, http.StatusInternalServerError, err)
+
+	if err := h.repo.UpdateRunStatus(ctx, run.ID, nextStatus); err != nil {
+		log.Printf("run %s finished and saving %s failed: %v", run.ID, nextStatus, err)
+		writeError(w, http.StatusInternalServerError, errors.New("run finished but its "+nextStatus+" status could not be saved"))
 		return
 	}
-	_ = h.repo.UpdateRunStatus(r.Context(), run.ID, "COMPLETED")
-	run.Status = "COMPLETED"
-	writeJSON(w, http.StatusOK, run)
+	run.Status = nextStatus
+	writeJSON(w, successCode, run)
 }
 
 func (h *Handler) createSuite(w http.ResponseWriter, r *http.Request) {

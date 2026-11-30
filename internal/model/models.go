@@ -26,6 +26,7 @@ type Run struct {
 	BaseA      *string   `json:"base_a,omitempty"`
 	BaseB      *string   `json:"base_b,omitempty"`
 	BaseSingle *string   `json:"base_single,omitempty"`
+	Error      *string   `json:"error,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 

@@ -2,93 +2,42 @@ package httpapi
 
 import (
 	"bytes"
-	"database/sql"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"shadow_api/internal/config"
+	"shadow_api/internal/repository"
 	"shadow_api/internal/repository/sqlrepo"
-
-	_ "modernc.org/sqlite"
+	"shadow_api/internal/testutil"
 )
 
-// testSchema mirrors 001_init.sql for in-memory test setup (without goose dependency).
-const testSchema = `
-CREATE TABLE suite (
-	id TEXT PRIMARY KEY,
-	name TEXT NOT NULL
-);
-CREATE TABLE suite_step (
-	id TEXT PRIMARY KEY,
-	suite_id TEXT NOT NULL,
-	position INTEGER NOT NULL,
-	method TEXT NOT NULL,
-	path TEXT NOT NULL,
-	headers_json TEXT NOT NULL,
-	body_text TEXT NOT NULL,
-	extractors_json TEXT,
-	FOREIGN KEY (suite_id) REFERENCES suite(id) ON DELETE CASCADE
-);
-CREATE TABLE run (
-	id TEXT PRIMARY KEY,
-	suite_id TEXT NOT NULL,
-	mode TEXT NOT NULL CHECK (mode IN ('DUAL', 'SINGLE')),
-	status TEXT NOT NULL CHECK (status IN ('RUNNING', 'WAITING_USER', 'COMPLETED')),
-	base_a TEXT,
-	base_b TEXT,
-	base_single TEXT,
-	created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-	FOREIGN KEY (suite_id) REFERENCES suite(id) ON DELETE CASCADE
-);
-CREATE TABLE snapshot (
-	id TEXT PRIMARY KEY,
-	run_id TEXT NOT NULL,
-	step_id TEXT NOT NULL,
-	variant TEXT NOT NULL CHECK (variant IN ('A', 'B', 'BEFORE', 'AFTER')),
-	status_code INTEGER NOT NULL,
-	body TEXT NOT NULL,
-	body_hash TEXT NOT NULL,
-	latency_ms INTEGER NOT NULL,
-	bytes INTEGER NOT NULL,
-	created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-	FOREIGN KEY (run_id) REFERENCES run(id) ON DELETE CASCADE,
-	FOREIGN KEY (step_id) REFERENCES suite_step(id) ON DELETE CASCADE
-);
-CREATE TABLE diff (
-	id TEXT PRIMARY KEY,
-	run_id TEXT NOT NULL,
-	step_id TEXT NOT NULL,
-	passed BOOLEAN NOT NULL,
-	diff_json TEXT NOT NULL,
-	summary TEXT NOT NULL,
-	delta_latency_ms INTEGER NOT NULL DEFAULT 0,
-	delta_bytes INTEGER NOT NULL DEFAULT 0,
-	FOREIGN KEY (run_id) REFERENCES run(id) ON DELETE CASCADE,
-	FOREIGN KEY (step_id) REFERENCES suite_step(id) ON DELETE CASCADE
-);
-`
+func newTestRepo(t *testing.T) repository.Repository {
+	t.Helper()
+	db := testutil.OpenSQLite(t)
+	if err := testutil.MigrateSQLite(t, db, 0, 0); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return sqlrepo.New(db, "sqlite")
+}
+
+func newTestHandlerWithRepo(repo repository.Repository) http.Handler {
+	cfg := &config.Config{}
+	cfg.App.MaxBodyBytes = 1 << 20
+	cfg.Runner.TimeoutMs = 5000
+	return New(repo, cfg)
+}
 
 func newTestHandler(t *testing.T) http.Handler {
 	t.Helper()
-	db, err := sql.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	if _, err := db.Exec(testSchema); err != nil {
-		t.Fatalf("create schema: %v", err)
-	}
-
-	cfg := &config.Config{}
-	cfg.App.MaxBodyBytes = 1 << 20
-	repo := sqlrepo.New(db, "sqlite")
-	return New(repo, cfg)
+	return newTestHandlerWithRepo(newTestRepo(t))
 }
 
 func TestHealth(t *testing.T) {
@@ -660,4 +609,200 @@ func TestListDiffsRunNotFound(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d: %s", w.Code, w.Body.String())
 	}
+}
+
+// runFlow drives the API for the FAILED-status tests.
+type runFlow struct {
+	t *testing.T
+	h http.Handler
+}
+
+func (f runFlow) do(method, path string, body any) *httptest.ResponseRecorder {
+	return f.doWithContext(context.Background(), method, path, body)
+}
+
+func (f runFlow) doWithContext(ctx context.Context, method, path string, body any) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	if body != nil {
+		json.NewEncoder(&buf).Encode(body) //nolint:errcheck
+	}
+	req := httptest.NewRequest(method, path, &buf).WithContext(ctx)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, req)
+	return w
+}
+
+// suiteWithStep creates a suite with one GET /item step and returns its id.
+func (f runFlow) suiteWithStep() string {
+	f.t.Helper()
+	var suite map[string]any
+	json.Unmarshal(f.do(http.MethodPost, "/suites", map[string]any{"name": "s"}).Body.Bytes(), &suite) //nolint:errcheck
+	id := suite["id"].(string)
+	if w := f.do(http.MethodPost, "/suites/"+id+"/steps", map[string]any{"position": 1, "method": "GET", "path": "/item"}); w.Code != http.StatusCreated {
+		f.t.Fatalf("create step: %d %s", w.Code, w.Body.String())
+	}
+	return id
+}
+
+type runResponse struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+	Error  string `json:"error"`
+}
+
+func (f runFlow) decodeRun(w *httptest.ResponseRecorder, wantCode int) runResponse {
+	f.t.Helper()
+	if w.Code != wantCode {
+		f.t.Fatalf("expected %d, got %d: %s", wantCode, w.Code, w.Body.String())
+	}
+	var run runResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &run); err != nil || run.ID == "" {
+		f.t.Fatalf("expected a run in the body, got %q (%v)", w.Body.String(), err)
+	}
+	return run
+}
+
+// assertStoredFailed checks the run is FAILED with a reason, both in the
+// response and in what GET /runs/{id} reads back from the database.
+func (f runFlow) assertStoredFailed(run runResponse) {
+	f.t.Helper()
+	if run.Status != "FAILED" || run.Error == "" {
+		f.t.Fatalf("expected FAILED with an error in the response, got %+v", run)
+	}
+	stored := f.decodeRun(f.do(http.MethodGet, "/runs/"+run.ID, nil), http.StatusOK)
+	if stored.Status != "FAILED" || stored.Error == "" {
+		f.t.Fatalf("expected stored run FAILED with an error, got %+v", stored)
+	}
+}
+
+// unreachableURL returns the URL of a server that is already closed.
+func unreachableURL() string {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	url := srv.URL
+	srv.Close()
+	return url
+}
+
+func jsonUpstream(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"ok":true}`)) //nolint:errcheck
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
+}
+
+func TestDualRunMarkedFailedWhenUpstreamUnreachable(t *testing.T) {
+	f := runFlow{t: t, h: newTestHandler(t)}
+	suiteID := f.suiteWithStep()
+
+	w := f.do(http.MethodPost, "/runs/dual", map[string]any{
+		"suite_id": suiteID, "base_a": jsonUpstream(t), "base_b": unreachableURL(),
+	})
+	f.assertStoredFailed(f.decodeRun(w, http.StatusCreated))
+}
+
+func TestSingleStartMarkedFailedWhenUpstreamUnreachable(t *testing.T) {
+	f := runFlow{t: t, h: newTestHandler(t)}
+	suiteID := f.suiteWithStep()
+
+	w := f.do(http.MethodPost, "/runs/single/start", map[string]any{"suite_id": suiteID, "base": unreachableURL()})
+	f.assertStoredFailed(f.decodeRun(w, http.StatusCreated))
+}
+
+func TestContinueMarkedFailedWhenUpstreamUnreachable(t *testing.T) {
+	var down atomic.Bool
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			// Drop the connection without a response, as an unreachable host would.
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
+		w.Write([]byte(`{"ok":true}`)) //nolint:errcheck
+	}))
+	defer upstream.Close()
+
+	f := runFlow{t: t, h: newTestHandler(t)}
+	suiteID := f.suiteWithStep()
+	run := f.decodeRun(f.do(http.MethodPost, "/runs/single/start", map[string]any{"suite_id": suiteID, "base": upstream.URL}), http.StatusCreated)
+	if run.Status != "WAITING_USER" {
+		t.Fatalf("expected WAITING_USER after start, got %+v", run)
+	}
+
+	down.Store(true)
+	w := f.do(http.MethodPost, "/runs/"+run.ID+"/continue", nil)
+	f.assertStoredFailed(f.decodeRun(w, http.StatusOK))
+}
+
+func TestRunMarkedFailedWhenClientDisconnects(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cancel() // the API client gives up while the step is in flight
+		select {
+		case <-r.Context().Done():
+		case <-time.After(5 * time.Second):
+		}
+	}))
+	defer upstream.Close()
+
+	f := runFlow{t: t, h: newTestHandler(t)}
+	suiteID := f.suiteWithStep()
+
+	w := f.doWithContext(ctx, http.MethodPost, "/runs/dual", map[string]any{
+		"suite_id": suiteID, "base_a": upstream.URL, "base_b": upstream.URL,
+	})
+	f.assertStoredFailed(f.decodeRun(w, http.StatusCreated))
+}
+
+// statusWriteFailingRepo is the real SQLite repository with run-status writes
+// that can be made to fail.
+type statusWriteFailingRepo struct {
+	repository.Repository
+	updateErr error
+	failErr   error
+}
+
+func (r statusWriteFailingRepo) UpdateRunStatus(ctx context.Context, id, status string) error {
+	if r.updateErr != nil {
+		return r.updateErr
+	}
+	return r.Repository.UpdateRunStatus(ctx, id, status)
+}
+
+func (r statusWriteFailingRepo) FailRun(ctx context.Context, id, reason string) error {
+	if r.failErr != nil {
+		return r.failErr
+	}
+	return r.Repository.FailRun(ctx, id, reason)
+}
+
+func TestRunReturns500WhenCompletedStatusCannotBeSaved(t *testing.T) {
+	repo := statusWriteFailingRepo{Repository: newTestRepo(t), updateErr: errors.New("disk full")}
+	f := runFlow{t: t, h: newTestHandlerWithRepo(repo)}
+	suiteID := f.suiteWithStep()
+
+	w := f.do(http.MethodPost, "/runs/dual", map[string]any{
+		"suite_id": suiteID, "base_a": jsonUpstream(t), "base_b": jsonUpstream(t),
+	})
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 when the COMPLETED status is not saved, got %d: %s", w.Code, w.Body.String())
+	}
+	assertJSONError(t, w)
+}
+
+func TestRunReturns500WhenFailedStatusCannotBeSaved(t *testing.T) {
+	repo := statusWriteFailingRepo{Repository: newTestRepo(t), failErr: errors.New("disk full")}
+	f := runFlow{t: t, h: newTestHandlerWithRepo(repo)}
+	suiteID := f.suiteWithStep()
+
+	w := f.do(http.MethodPost, "/runs/single/start", map[string]any{"suite_id": suiteID, "base": unreachableURL()})
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("expected 500 when the FAILED status is not saved, got %d: %s", w.Code, w.Body.String())
+	}
+	assertJSONError(t, w)
 }

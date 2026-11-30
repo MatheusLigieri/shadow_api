@@ -25,7 +25,7 @@ if errorlevel 1 (
 )
 
 echo 🗄️  Running migrations...
-call goose -dir ./migrations sqlite ./data/shadow.db up
+call goose -dir ./migrations/sqlite sqlite ./data/shadow.db up
 
 echo ✅ Setup complete!
 echo.

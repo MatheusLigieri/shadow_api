@@ -293,7 +293,7 @@ paths:
                   example: "https://api-new.example.com"
       responses:
         '201':
-          description: Run created and completed
+          description: Run finished. `status` is COMPLETED, or FAILED with the reason in `error` (for example an unreachable base URL).
           content:
             application/json:
               schema:
@@ -340,7 +340,7 @@ paths:
                   example: "https://api.example.com"
       responses:
         '201':
-          description: Run started successfully
+          description: Before snapshots taken. `status` is WAITING_USER, or FAILED with the reason in `error`.
           content:
             application/json:
               schema:
@@ -377,7 +377,7 @@ paths:
             format: uuid
       responses:
         '200':
-          description: Run completed successfully
+          description: Run finished. `status` is COMPLETED, or FAILED with the reason in `error`.
           content:
             application/json:
               schema:
@@ -554,7 +554,7 @@ components:
           enum: [DUAL, SINGLE]
         status:
           type: string
-          enum: [RUNNING, WAITING_USER, COMPLETED]
+          enum: [RUNNING, WAITING_USER, COMPLETED, FAILED]
         base_a:
           type: string
           format: uri
@@ -567,6 +567,10 @@ components:
           type: string
           format: uri
           nullable: true
+        error:
+          type: string
+          nullable: true
+          description: Why the run failed. Present only when status is FAILED.
         created_at:
           type: string
           format: date-time

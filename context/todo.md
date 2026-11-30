@@ -45,7 +45,14 @@ Guia rapido de handoff para o agent com o status real do projeto (feito e penden
 - [ ] Executar `extractors_json` para compartilhar valores entre steps
 - [x] Padronizar payload JSON para todos os 404/405 e completar respostas no OpenAPI
 - [ ] Responder 404 em `PUT`/`DELETE /steps/{id}` para step inexistente e validar a suite em `/suites/{id}/steps`
-- [ ] Criar migration com os `CHECK` de `mode`/`status`/`variant` para bancos que aplicaram a versao antiga de `001_init.sql` (inclui o volume Postgres local)
+- [x] Criar migration com os `CHECK` de `mode`/`status`/`variant` para bancos que aplicaram a versao antiga de `001_init.sql` (`003_run_failed_status.sql`)
+
+## Feito em 2026-11-16
+- [x] Status `FAILED` com motivo (`error_message` no banco, `error` na API); dual, single/start e continue marcam a run como `FAILED` quando um step falha, inclusive se o cliente desconecta no meio
+- [x] Erro ao salvar o status da run nao e mais ignorado: responde 500 e registra no log
+- [x] Migration `003` recria as constraints de dominio (corrige bancos antigos) e aceita `FAILED`
+- [x] Migrations separadas em `migrations/sqlite` e `migrations/postgres`; scripts e docs atualizados
+- [x] Testes HTTP usam as migrations SQLite reais em vez de schema copiado
 
 ## Feito em 2026-11-05
 - [x] 404/405 com payload JSON padrao em todas as rotas, header `Allow` no 405 e mensagens `suite not found`/`run not found`
@@ -62,16 +69,16 @@ Guia rapido de handoff para o agent com o status real do projeto (feito e penden
 
 ## Riscos/pendencias levantados na analise (detalhes em `planejamento-status.md`, secao 4)
 ### Alta prioridade
-- [ ] Adicionar status `FAILED` (modelo, migration/constraint, handlers) e marcar a run quando um step falha
+- [x] Adicionar status `FAILED` (modelo, migration/constraint, handlers) e marcar a run quando um step falha
 - [ ] Desacoplar execucao do request (contexto proprio / execucao assincrona) para nao cancelar run quando o cliente desconecta
-- [ ] Tratar erro de `UpdateRunStatus` em vez de ignorar
+- [x] Tratar erro de `UpdateRunStatus` em vez de ignorar
 - [ ] Incluir `status_code` no diff (ja listado acima)
 
 ### Media prioridade
 - [ ] Sinalizar truncamento por `max_body_bytes` e gravar tamanho real em `bytes`
 - [ ] Suportar arrays/curingas em `ignore_json_paths` (`$.items[*].id`)
 - [ ] Ordenar chaves no diff JSON para saida deterministica
-- [ ] Testes unitarios para `runner` e `sqlrepo`; gerar schema de teste a partir das migrations
+- [ ] Testes unitarios para `runner` e `sqlrepo` (o schema de teste ja vem das migrations SQLite)
 
 ### Seguranca / higiene
 - [ ] Restringir CORS e avaliar allowlist de hosts (SSRF) antes de expor fora do ambiente de teste
@@ -96,7 +103,7 @@ Guia rapido de handoff para o agent com o status real do projeto (feito e penden
 - `internal/runner/runner.go`
 - `internal/diff/diff.go`
 - `internal/repository/sqlrepo/sqlrepo.go`
-- `migrations/001_init.sql`
+- `migrations/sqlite/` e `migrations/postgres/` (mesmas versoes; a partir da 003 o SQL difere por dialeto)
 - `openapi.yaml`
 - `context/spec.md`
 - `context/planejamento-status.md`

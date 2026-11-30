@@ -143,8 +143,8 @@ app:
 
 **Migration errors:**
 ```bash
-goose -dir ./migrations sqlite ./data/shadow.db status
-goose -dir ./migrations sqlite ./data/shadow.db up
+goose -dir ./migrations/sqlite sqlite ./data/shadow.db status
+goose -dir ./migrations/sqlite sqlite ./data/shadow.db up
 ```
 
 **Docker cleanup:**

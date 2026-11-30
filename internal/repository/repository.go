@@ -23,6 +23,8 @@ type RunRepository interface {
 	CreateRun(ctx context.Context, run *model.Run) error
 	GetRun(ctx context.Context, id string) (*model.Run, error)
 	UpdateRunStatus(ctx context.Context, id string, status string) error
+	// FailRun sets the run status to FAILED and records why.
+	FailRun(ctx context.Context, id string, reason string) error
 }
 
 type SnapshotRepository interface {

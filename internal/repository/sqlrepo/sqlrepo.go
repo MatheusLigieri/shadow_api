@@ -108,10 +108,10 @@ func (r *SQLRepository) CreateRun(ctx context.Context, run *model.Run) error {
 }
 
 func (r *SQLRepository) GetRun(ctx context.Context, id string) (*model.Run, error) {
-	q := "SELECT id, suite_id, mode, status, base_a, base_b, base_single, created_at FROM run WHERE id = " + r.placeholder(1)
+	q := "SELECT id, suite_id, mode, status, base_a, base_b, base_single, created_at, error_message FROM run WHERE id = " + r.placeholder(1)
 	row := r.db.QueryRowContext(ctx, q, id)
 	var run model.Run
-	if err := row.Scan(&run.ID, &run.SuiteID, &run.Mode, &run.Status, &run.BaseA, &run.BaseB, &run.BaseSingle, &run.CreatedAt); err != nil {
+	if err := row.Scan(&run.ID, &run.SuiteID, &run.Mode, &run.Status, &run.BaseA, &run.BaseB, &run.BaseSingle, &run.CreatedAt, &run.Error); err != nil {
 		return nil, err
 	}
 	return &run, nil
@@ -120,6 +120,12 @@ func (r *SQLRepository) GetRun(ctx context.Context, id string) (*model.Run, erro
 func (r *SQLRepository) UpdateRunStatus(ctx context.Context, id string, status string) error {
 	q := "UPDATE run SET status = " + r.placeholder(1) + " WHERE id = " + r.placeholder(2)
 	_, err := r.db.ExecContext(ctx, q, status, id)
+	return err
+}
+
+func (r *SQLRepository) FailRun(ctx context.Context, id string, reason string) error {
+	q := "UPDATE run SET status = 'FAILED', error_message = " + r.placeholder(1) + " WHERE id = " + r.placeholder(2)
+	_, err := r.db.ExecContext(ctx, q, reason, id)
 	return err
 }
 
