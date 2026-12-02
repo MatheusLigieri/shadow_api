@@ -2,13 +2,38 @@
   "info": {
     "_postman_id": "shadow-api-v2",
     "name": "Shadow API - Response Guard",
-    "description": "Collection unificada da Shadow API.\n\nOrganizada em pastas por domínio:\n- **Infra** — liveness e readiness\n- **Suites** — gerenciamento de test suites\n- **Steps** — gerenciamento de steps dentro de suites\n- **Runs** — execução dual (A vs B) e single (before/after), status e diffs\n\nVariáveis de coleção:\n- `baseUrl` — base da API (padrão: http://localhost:8080)\n- `suiteId` — preenchido automaticamente ao criar suite\n- `stepId` — preenchido automaticamente ao criar step\n- `runId` — preenchido automaticamente ao iniciar run",
+    "description": "Collection unificada da Shadow API.\n\nOrganizada em pastas por domínio:\n- **Infra** — liveness e readiness\n- **Suites** — gerenciamento de test suites\n- **Steps** — gerenciamento de steps dentro de suites\n- **Runs** — execução dual (A vs B) e single (before/after), status e diffs\n- **Cleanup** — remove o step e a suite criados\n\nPensada para rodar inteira, em ordem, no Collection Runner, contra a API e o mock do Docker Compose:\n`docker compose --profile mock up -d`. A collection do próprio mock fica em `mock_api_collection.json`.\n\nVariáveis de coleção:\n- `baseUrl` — base da API (padrão: http://localhost:8080)\n- `baseA`, `baseB`, `baseSingle` — bases que a **API** chama nas runs. Com a API no Docker, `http://mock:9001`/`http://mock:9002`; com `go run ./cmd/api`, `http://localhost:9001`/`http://localhost:9002`\n- `mockAdminUrl` — porta A do mock vista pelo Postman (padrão: http://localhost:9001), usada para simular o deploy no modo SINGLE\n- `mockScenario` — cenário do mock usado pelo step (`same`, `body`, `ignored`, `status`, `array`, `text`, `slow`, `large`)\n- `suiteId`, `stepId`, `runId`, `failedRunId` — preenchidos automaticamente",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "baseA",
+      "value": "http://mock:9001",
+      "type": "string"
+    },
+    {
+      "key": "baseB",
+      "value": "http://mock:9002",
+      "type": "string"
+    },
+    {
+      "key": "baseSingle",
+      "value": "http://mock:9001",
+      "type": "string"
+    },
+    {
+      "key": "mockAdminUrl",
+      "value": "http://localhost:9001",
+      "type": "string"
+    },
+    {
+      "key": "mockScenario",
+      "value": "body",
       "type": "string"
     },
     {
@@ -23,6 +48,11 @@
     },
     {
       "key": "runId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "failedRunId",
       "value": "",
       "type": "string"
     }
@@ -59,9 +89,7 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "header": [
-                { "key": "Content-Type", "value": "application/json" }
-              ],
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
               "body": "{\n    \"status\": \"ok\"\n}"
             }
@@ -94,9 +122,7 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "header": [
-                { "key": "Content-Type", "value": "application/json" }
-              ],
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
               "body": "{\n    \"status\": \"ready\"\n}"
             },
@@ -114,9 +140,7 @@
               "status": "Service Unavailable",
               "code": 503,
               "_postman_previewlanguage": "json",
-              "header": [
-                { "key": "Content-Type", "value": "application/json" }
-              ],
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
               "body": "{\n    \"error\": \"database not ready\",\n    \"timestamp\": \"2026-05-14T10:00:00Z\"\n}"
             }
@@ -135,6 +159,7 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('suite criada (201)', () => pm.response.to.have.status(201));",
                   "if (pm.response.code === 201) {",
                   "    const data = pm.response.json();",
                   "    pm.collectionVariables.set('suiteId', data.id);",
@@ -147,12 +172,10 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"User API Test Suite\"\n}",
+              "raw": "{\n  \"name\": \"Product API (mock)\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -190,7 +213,10 @@
               "originalRequest": {
                 "method": "POST",
                 "header": [{ "key": "Content-Type", "value": "application/json" }],
-                "body": { "mode": "raw", "raw": "{\n  \"name\": \"\"\n}" },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"\"\n}"
+                },
                 "url": {
                   "raw": "{{baseUrl}}/suites",
                   "host": ["{{baseUrl}}"],
@@ -236,6 +262,17 @@
               "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
               "body": "[\n    {\n        \"id\": \"550e8400-e29b-41d4-a716-446655440000\",\n        \"name\": \"Product API Test\"\n    },\n    {\n        \"id\": \"660e8400-e29b-41d4-a716-446655440001\",\n        \"name\": \"User API Test\"\n    }\n]"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('lista de suites (200)', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
             }
           ]
         },
@@ -286,7 +323,18 @@
               "_postman_previewlanguage": "json",
               "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
-              "body": "{\n    \"error\": \"sql: no rows in result set\",\n    \"timestamp\": \"2026-05-14T10:00:00Z\"\n}"
+              "body": "{\n    \"error\": \"suite not found\",\n    \"timestamp\": \"2026-12-02T10:00:00Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('suite encontrada (200)', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
             }
           ]
         }
@@ -303,6 +351,7 @@
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test('step criado (201)', () => pm.response.to.have.status(201));",
                   "if (pm.response.code === 201) {",
                   "    const data = pm.response.json();",
                   "    pm.collectionVariables.set('stepId', data.id);",
@@ -315,12 +364,10 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"position\": 1,\n  \"method\": \"GET\",\n  \"path\": \"/api/users\",\n  \"headers_json\": \"{\\\"Authorization\\\": \\\"Bearer token123\\\", \\\"Accept\\\": \\\"application/json\\\"}\",\n  \"body_text\": \"\",\n  \"extractors_json\": null\n}",
+              "raw": "{\n  \"position\": 1,\n  \"method\": \"GET\",\n  \"path\": \"/product\",\n  \"headers_json\": \"{\\\"X-Mock-Scenario\\\": \\\"{{mockScenario}}\\\"}\",\n  \"body_text\": \"\",\n  \"extractors_json\": null\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -328,7 +375,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["suites", "{{suiteId}}", "steps"]
             },
-            "description": "Adiciona um step à suite. O `id` retornado é salvo automaticamente na variável `stepId`."
+            "description": "Adiciona à suite um step `GET /product` com o header `X-Mock-Scenario: {{mockScenario}}`, que escolhe como o lado B do mock difere do A. O `id` retornado é salvo automaticamente na variável `stepId`."
           },
           "response": [
             {
@@ -338,7 +385,7 @@
                 "header": [{ "key": "Content-Type", "value": "application/json" }],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"position\": 1,\n  \"method\": \"GET\",\n  \"path\": \"/api/users\",\n  \"headers_json\": \"{}\",\n  \"body_text\": \"\"\n}"
+                  "raw": "{\n  \"position\": 1,\n  \"method\": \"GET\",\n  \"path\": \"/product\",\n  \"headers_json\": \"{\\\"X-Mock-Scenario\\\": \\\"{{mockScenario}}\\\"}\",\n  \"body_text\": \"\",\n  \"extractors_json\": null\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/suites/{{suiteId}}/steps",
@@ -351,7 +398,7 @@
               "_postman_previewlanguage": "json",
               "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
-              "body": "{\n    \"id\": \"770e8400-e29b-41d4-a716-446655440002\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"position\": 1,\n    \"method\": \"GET\",\n    \"path\": \"/api/users\",\n    \"headers_json\": \"{}\",\n    \"body_text\": \"\"\n}"
+              "body": "{\n    \"id\": \"770e8400-e29b-41d4-a716-446655440002\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"position\": 1,\n    \"method\": \"GET\",\n    \"path\": \"/product\",\n    \"headers_json\": \"{\\\"X-Mock-Scenario\\\": \\\"body\\\"}\",\n    \"body_text\": \"\"\n}"
             },
             {
               "name": "400 Bad Request (invalid method)",
@@ -408,18 +455,27 @@
               "cookie": [],
               "body": "[\n    {\n        \"id\": \"770e8400-e29b-41d4-a716-446655440002\",\n        \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n        \"position\": 1,\n        \"method\": \"GET\",\n        \"path\": \"/api/users\",\n        \"headers_json\": \"{}\",\n        \"body_text\": \"\"\n    },\n    {\n        \"id\": \"880e8400-e29b-41d4-a716-446655440003\",\n        \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n        \"position\": 2,\n        \"method\": \"POST\",\n        \"path\": \"/api/products\",\n        \"headers_json\": \"{\\\"Content-Type\\\": \\\"application/json\\\"}\",\n        \"body_text\": \"{\\\"name\\\": \\\"Widget\\\"}\"\n    }\n]"
             }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('lista de steps (200)', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
           ]
         },
         {
           "name": "Update Step",
           "request": {
             "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"position\": 2,\n  \"method\": \"POST\",\n  \"path\": \"/api/users\",\n  \"headers_json\": \"{\\\"Content-Type\\\": \\\"application/json\\\"}\",\n  \"body_text\": \"{\\\"name\\\": \\\"Jane Doe\\\"}\",\n  \"extractors_json\": null\n}",
+              "raw": "{\n  \"position\": 2,\n  \"method\": \"GET\",\n  \"path\": \"/product\",\n  \"headers_json\": \"{\\\"X-Mock-Scenario\\\": \\\"{{mockScenario}}\\\"}\",\n  \"body_text\": \"\",\n  \"extractors_json\": null\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -427,7 +483,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["steps", "{{stepId}}"]
             },
-            "description": "Atualiza os campos de um step existente."
+            "description": "Atualiza os campos de um step existente. Mantém o step apontando para o mock (`GET /product`), só mudando a posição."
           },
           "response": [
             {
@@ -437,7 +493,7 @@
                 "header": [{ "key": "Content-Type", "value": "application/json" }],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"position\": 2,\n  \"method\": \"POST\",\n  \"path\": \"/api/users\",\n  \"headers_json\": \"{}\",\n  \"body_text\": \"\"\n}"
+                  "raw": "{\n  \"position\": 2,\n  \"method\": \"GET\",\n  \"path\": \"/product\",\n  \"headers_json\": \"{\\\"X-Mock-Scenario\\\": \\\"{{mockScenario}}\\\"}\",\n  \"body_text\": \"\",\n  \"extractors_json\": null\n}"
                 },
                 "url": {
                   "raw": "{{baseUrl}}/steps/{{stepId}}",
@@ -450,40 +506,18 @@
               "_postman_previewlanguage": "json",
               "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
-              "body": "{\n    \"id\": \"770e8400-e29b-41d4-a716-446655440002\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"position\": 2,\n    \"method\": \"POST\",\n    \"path\": \"/api/users\",\n    \"headers_json\": \"{}\",\n    \"body_text\": \"\"\n}"
+              "body": "{\n    \"id\": \"770e8400-e29b-41d4-a716-446655440002\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"position\": 2,\n    \"method\": \"GET\",\n    \"path\": \"/product\",\n    \"headers_json\": \"{\\\"X-Mock-Scenario\\\": \\\"body\\\"}\",\n    \"body_text\": \"\"\n}"
             }
-          ]
-        },
-        {
-          "name": "Delete Step",
-          "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/steps/{{stepId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["steps", "{{stepId}}"]
-            },
-            "description": "Remove um step pelo ID. Retorna 204 sem body."
-          },
-          "response": [
+          ],
+          "event": [
             {
-              "name": "204 No Content",
-              "originalRequest": {
-                "method": "DELETE",
-                "header": [],
-                "url": {
-                  "raw": "{{baseUrl}}/steps/{{stepId}}",
-                  "host": ["{{baseUrl}}"],
-                  "path": ["steps", "{{stepId}}"]
-                }
-              },
-              "status": "No Content",
-              "code": 204,
-              "_postman_previewlanguage": "text",
-              "header": [],
-              "cookie": [],
-              "body": ""
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('step atualizado (200)', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
             }
           ]
         }
@@ -504,11 +538,12 @@
                   "listen": "test",
                   "script": {
                     "exec": [
+                      "pm.test('run dual criada (201)', () => pm.response.to.have.status(201));",
+                      "pm.test('run COMPLETED', () => pm.expect(pm.response.json().status).to.eql('COMPLETED'));",
                       "if (pm.response.code === 201) {",
                       "    const data = pm.response.json();",
                       "    pm.collectionVariables.set('runId', data.id);",
-                      "    console.log('runId salvo:', data.id);",
-                      "    console.log('Status:', data.status);",
+                      "    console.log('runId salvo:', data.id, 'status:', data.status);",
                       "}"
                     ],
                     "type": "text/javascript"
@@ -517,12 +552,10 @@
               ],
               "request": {
                 "method": "POST",
-                "header": [
-                  { "key": "Content-Type", "value": "application/json" }
-                ],
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"suite_id\": \"{{suiteId}}\",\n  \"base_a\": \"https://api-old.example.com\",\n  \"base_b\": \"https://api-new.example.com\"\n}",
+                  "raw": "{\n  \"suite_id\": \"{{suiteId}}\",\n  \"base_a\": \"{{baseA}}\",\n  \"base_b\": \"{{baseB}}\"\n}",
                   "options": { "raw": { "language": "json" } }
                 },
                 "url": {
@@ -530,7 +563,7 @@
                   "host": ["{{baseUrl}}"],
                   "path": ["runs", "dual"]
                 },
-                "description": "Inicia um run dual. Executa todos os steps contra base_a e base_b, gera diffs e retorna status=COMPLETED. O `runId` é salvo automaticamente."
+                "description": "Inicia um run dual: executa todos os steps contra `base_a` e `base_b`, gera os diffs e responde com a run em `COMPLETED`. Se um step falhar (base inalcançável, timeout), a run termina em `FAILED` com o motivo em `error`. O `runId` é salvo automaticamente."
               },
               "response": [
                 {
@@ -540,7 +573,7 @@
                     "header": [{ "key": "Content-Type", "value": "application/json" }],
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"base_a\": \"https://api-old.example.com\",\n  \"base_b\": \"https://api-new.example.com\"\n}"
+                      "raw": "{\n  \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"base_a\": \"http://mock:9001\",\n  \"base_b\": \"http://mock:9002\"\n}"
                     },
                     "url": {
                       "raw": "{{baseUrl}}/runs/dual",
@@ -553,7 +586,29 @@
                   "_postman_previewlanguage": "json",
                   "header": [{ "key": "Content-Type", "value": "application/json" }],
                   "cookie": [],
-                  "body": "{\n    \"id\": \"990e8400-e29b-41d4-a716-446655440004\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"mode\": \"DUAL\",\n    \"status\": \"COMPLETED\",\n    \"base_a\": \"https://api-old.example.com\",\n    \"base_b\": \"https://api-new.example.com\",\n    \"created_at\": \"2026-05-14T10:30:00Z\"\n}"
+                  "body": "{\n    \"id\": \"3f70d4a5-ab4d-4ffc-aa46-99660d55d4f4\",\n    \"suite_id\": \"ddcc50ce-e0cc-424b-ab8d-95f957e4ea9b\",\n    \"mode\": \"DUAL\",\n    \"status\": \"COMPLETED\",\n    \"base_a\": \"http://mock:9001\",\n    \"base_b\": \"http://mock:9002\",\n    \"created_at\": \"2026-12-02T13:17:27.927628424Z\"\n}"
+                },
+                {
+                  "name": "201 Dual Run Failed",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [{ "key": "Content-Type", "value": "application/json" }],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"base_a\": \"http://mock:9001\",\n  \"base_b\": \"http://mock:9999\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{baseUrl}}/runs/dual",
+                      "host": ["{{baseUrl}}"],
+                      "path": ["runs", "dual"]
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "_postman_previewlanguage": "json",
+                  "header": [{ "key": "Content-Type", "value": "application/json" }],
+                  "cookie": [],
+                  "body": "{\n    \"id\": \"14d40697-d6b6-4195-958c-6a2cb649641c\",\n    \"suite_id\": \"ddcc50ce-e0cc-424b-ab8d-95f957e4ea9b\",\n    \"mode\": \"DUAL\",\n    \"status\": \"FAILED\",\n    \"base_a\": \"http://mock:9001\",\n    \"base_b\": \"http://mock:9999\",\n    \"error\": \"Get \\\"http://mock:9999/product\\\": dial tcp 172.20.0.3:9999: connect: connection refused\",\n    \"created_at\": \"2026-12-02T13:17:28.203591178Z\"\n}"
                 },
                 {
                   "name": "400 Bad Request",
@@ -600,12 +655,71 @@
                   "body": "{\n    \"error\": \"suite not found\",\n    \"timestamp\": \"2026-05-14T10:30:00Z\"\n}"
                 }
               ]
+            },
+            {
+              "name": "Start Dual Run (FAILED: base B unreachable)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('run criada mesmo com falha (201)', () => pm.response.to.have.status(201));",
+                      "pm.test('run FAILED com motivo', () => {",
+                      "    const data = pm.response.json();",
+                      "    pm.expect(data.status).to.eql('FAILED');",
+                      "    pm.expect(data.error).to.be.a('string');",
+                      "});",
+                      "if (pm.response.code === 201) pm.collectionVariables.set('failedRunId', pm.response.json().id);"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"suite_id\": \"{{suiteId}}\",\n  \"base_a\": \"{{baseA}}\",\n  \"base_b\": \"http://mock:9999\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/runs/dual",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["runs", "dual"]
+                },
+                "description": "Mostra uma run que falha: a porta 9999 do mock não existe, então o step não consegue chamar o lado B. A API responde 201 com a run em `FAILED` e o motivo em `error`. O id fica em `failedRunId` (não altera `runId`). Com a API fora do Docker, troque para `http://localhost:9999`."
+              },
+              "response": [
+                {
+                  "name": "201 Dual Run Failed",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [{ "key": "Content-Type", "value": "application/json" }],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"base_a\": \"http://mock:9001\",\n  \"base_b\": \"http://mock:9999\"\n}"
+                    },
+                    "url": {
+                      "raw": "{{baseUrl}}/runs/dual",
+                      "host": ["{{baseUrl}}"],
+                      "path": ["runs", "dual"]
+                    }
+                  },
+                  "status": "Created",
+                  "code": 201,
+                  "_postman_previewlanguage": "json",
+                  "header": [{ "key": "Content-Type", "value": "application/json" }],
+                  "cookie": [],
+                  "body": "{\n    \"id\": \"14d40697-d6b6-4195-958c-6a2cb649641c\",\n    \"suite_id\": \"ddcc50ce-e0cc-424b-ab8d-95f957e4ea9b\",\n    \"mode\": \"DUAL\",\n    \"status\": \"FAILED\",\n    \"base_a\": \"http://mock:9001\",\n    \"base_b\": \"http://mock:9999\",\n    \"error\": \"Get \\\"http://mock:9999/product\\\": dial tcp 172.20.0.3:9999: connect: connection refused\",\n    \"created_at\": \"2026-12-02T13:17:28.203591178Z\"\n}"
+                }
+              ]
             }
           ]
         },
         {
           "name": "Single Mode",
-          "description": "Executa steps em um único endpoint, salva snapshots BEFORE, aguarda o /continue e compara com snapshots AFTER.",
+          "description": "Executa steps em um único endpoint, salva snapshots BEFORE, aguarda o /continue e compara com snapshots AFTER. Com o mock, o \"deploy\" entre as duas fases é simulado trocando o lado servido pela porta 9001.",
           "item": [
             {
               "name": "Start Single Run (Before)",
@@ -614,11 +728,12 @@
                   "listen": "test",
                   "script": {
                     "exec": [
+                      "pm.test('run single criada (201)', () => pm.response.to.have.status(201));",
+                      "pm.test('run aguardando o usuário', () => pm.expect(pm.response.json().status).to.eql('WAITING_USER'));",
                       "if (pm.response.code === 201) {",
                       "    const data = pm.response.json();",
                       "    pm.collectionVariables.set('runId', data.id);",
-                      "    console.log('runId salvo:', data.id);",
-                      "    console.log('Status:', data.status, '— chame Continue Single Run para prosseguir');",
+                      "    console.log('runId salvo:', data.id, '— simule o deploy e chame Continue Single Run');",
                       "}"
                     ],
                     "type": "text/javascript"
@@ -627,12 +742,10 @@
               ],
               "request": {
                 "method": "POST",
-                "header": [
-                  { "key": "Content-Type", "value": "application/json" }
-                ],
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"suite_id\": \"{{suiteId}}\",\n  \"base\": \"https://api.example.com\"\n}",
+                  "raw": "{\n  \"suite_id\": \"{{suiteId}}\",\n  \"base\": \"{{baseSingle}}\"\n}",
                   "options": { "raw": { "language": "json" } }
                 },
                 "url": {
@@ -650,7 +763,7 @@
                     "header": [{ "key": "Content-Type", "value": "application/json" }],
                     "body": {
                       "mode": "raw",
-                      "raw": "{\n  \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"base\": \"https://api.example.com\"\n}"
+                      "raw": "{\n  \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n  \"base\": \"http://mock:9001\"\n}"
                     },
                     "url": {
                       "raw": "{{baseUrl}}/runs/single/start",
@@ -663,7 +776,53 @@
                   "_postman_previewlanguage": "json",
                   "header": [{ "key": "Content-Type", "value": "application/json" }],
                   "cookie": [],
-                  "body": "{\n    \"id\": \"aa0e8400-e29b-41d4-a716-446655440005\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"mode\": \"SINGLE\",\n    \"status\": \"WAITING_USER\",\n    \"base_single\": \"https://api.example.com\",\n    \"created_at\": \"2026-05-14T10:30:00Z\"\n}"
+                  "body": "{\n    \"id\": \"a33b2af8-64ec-47f4-8081-32c75993a276\",\n    \"suite_id\": \"ddcc50ce-e0cc-424b-ab8d-95f957e4ea9b\",\n    \"mode\": \"SINGLE\",\n    \"status\": \"WAITING_USER\",\n    \"base_single\": \"http://mock:9001\",\n    \"created_at\": \"2026-12-02T13:17:28.298579742Z\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Simulate Deploy (mock serves side B)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('mock agora serve o lado B', () => pm.expect(pm.response.json().side).to.eql('B'));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{mockAdminUrl}}/__mock/side?side=B",
+                  "host": ["{{mockAdminUrl}}"],
+                  "path": ["__mock", "side"],
+                  "query": [{ "key": "side", "value": "B" }]
+                },
+                "description": "Faz a porta 9001 do mock passar a responder como o lado B. Simula um deploy entre o BEFORE e o AFTER; o Continue seguinte encontra as diferenças do cenário `{{mockScenario}}`."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "PUT",
+                    "header": [],
+                    "url": {
+                      "raw": "http://localhost:9001/__mock/side?side=B",
+                      "host": ["http://localhost:9001"],
+                      "path": ["__mock", "side"],
+                      "query": [{ "key": "side", "value": "B" }]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [{ "key": "Content-Type", "value": "application/json" }],
+                  "cookie": [],
+                  "body": "{\n    \"listener\": \"A\",\n    \"previous\": \"A\",\n    \"side\": \"B\"\n}"
                 }
               ]
             },
@@ -674,13 +833,9 @@
                   "listen": "test",
                   "script": {
                     "exec": [
-                      "if (pm.response.code === 200) {",
-                      "    const data = pm.response.json();",
-                      "    console.log('Status:', data.status);",
-                      "    if (data.status === 'COMPLETED') {",
-                      "        console.log('Run concluído! Consulte os diffs em GET /runs/' + data.id + '/diffs');",
-                      "    }",
-                      "}"
+                      "pm.test('run continuada (200)', () => pm.response.to.have.status(200));",
+                      "pm.test('run COMPLETED', () => pm.expect(pm.response.json().status).to.eql('COMPLETED'));",
+                      "if (pm.response.code === 200) console.log('Consulte os diffs em GET /runs/' + pm.response.json().id + '/diffs');"
                     ],
                     "type": "text/javascript"
                   }
@@ -694,7 +849,7 @@
                   "host": ["{{baseUrl}}"],
                   "path": ["runs", "{{runId}}", "continue"]
                 },
-                "description": "Dispara a fase AFTER do run single. Só funciona quando o run está em status=WAITING_USER. Executa os steps novamente, compara com snapshots BEFORE e retorna status=COMPLETED."
+                "description": "Dispara a fase AFTER do run single. Só funciona quando o run está em `WAITING_USER`. Executa os steps novamente, compara com os snapshots BEFORE e responde com a run em `COMPLETED`, ou em `FAILED` com o motivo em `error` se um step falhar."
               },
               "response": [
                 {
@@ -713,7 +868,25 @@
                   "_postman_previewlanguage": "json",
                   "header": [{ "key": "Content-Type", "value": "application/json" }],
                   "cookie": [],
-                  "body": "{\n    \"id\": \"aa0e8400-e29b-41d4-a716-446655440005\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"mode\": \"SINGLE\",\n    \"status\": \"COMPLETED\",\n    \"base_single\": \"https://api.example.com\",\n    \"created_at\": \"2026-05-14T10:30:00Z\"\n}"
+                  "body": "{\n    \"id\": \"a33b2af8-64ec-47f4-8081-32c75993a276\",\n    \"suite_id\": \"ddcc50ce-e0cc-424b-ab8d-95f957e4ea9b\",\n    \"mode\": \"SINGLE\",\n    \"status\": \"COMPLETED\",\n    \"base_single\": \"http://mock:9001\",\n    \"created_at\": \"2026-12-02T13:17:28.298579Z\"\n}"
+                },
+                {
+                  "name": "200 Run Failed",
+                  "originalRequest": {
+                    "method": "POST",
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/runs/{{runId}}/continue",
+                      "host": ["{{baseUrl}}"],
+                      "path": ["runs", "{{runId}}", "continue"]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [{ "key": "Content-Type", "value": "application/json" }],
+                  "cookie": [],
+                  "body": "{\n    \"id\": \"a33b2af8-64ec-47f4-8081-32c75993a276\",\n    \"suite_id\": \"ddcc50ce-e0cc-424b-ab8d-95f957e4ea9b\",\n    \"mode\": \"SINGLE\",\n    \"status\": \"FAILED\",\n    \"base_single\": \"http://mock:9001\",\n    \"created_at\": \"2026-12-02T13:17:28.298579Z\",\n    \"error\": \"Get \\\"http://mock:9001/product\\\": dial tcp 172.20.0.3:9001: connect: connection refused\"\n}"
                 },
                 {
                   "name": "400 Run Not in WAITING_USER",
@@ -752,6 +925,52 @@
                   "body": "{\n    \"error\": \"run not found\",\n    \"timestamp\": \"2026-05-14T10:30:00Z\"\n}"
                 }
               ]
+            },
+            {
+              "name": "Reset Mock Side (side A)",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('mock agora serve o lado A', () => pm.expect(pm.response.json().side).to.eql('A'));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "PUT",
+                "header": [],
+                "url": {
+                  "raw": "{{mockAdminUrl}}/__mock/side?side=A",
+                  "host": ["{{mockAdminUrl}}"],
+                  "path": ["__mock", "side"],
+                  "query": [{ "key": "side", "value": "A" }]
+                },
+                "description": "Devolve a porta 9001 do mock para o lado A, para a próxima execução da collection começar do estado inicial."
+              },
+              "response": [
+                {
+                  "name": "200 OK",
+                  "originalRequest": {
+                    "method": "PUT",
+                    "header": [],
+                    "url": {
+                      "raw": "http://localhost:9001/__mock/side?side=A",
+                      "host": ["http://localhost:9001"],
+                      "path": ["__mock", "side"],
+                      "query": [{ "key": "side", "value": "A" }]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [{ "key": "Content-Type", "value": "application/json" }],
+                  "cookie": [],
+                  "body": "{\n    \"listener\": \"A\",\n    \"previous\": \"B\",\n    \"side\": \"A\"\n}"
+                }
+              ]
             }
           ]
         },
@@ -769,7 +988,7 @@
                   "host": ["{{baseUrl}}"],
                   "path": ["runs", "{{runId}}"]
                 },
-                "description": "Retorna os dados atuais de um run, incluindo mode, status e bases utilizadas."
+                "description": "Retorna os dados atuais de um run: mode, status, bases e, se falhou, o motivo em `error`."
               },
               "response": [
                 {
@@ -809,6 +1028,24 @@
                   "body": "{\n    \"id\": \"aa0e8400-e29b-41d4-a716-446655440005\",\n    \"suite_id\": \"550e8400-e29b-41d4-a716-446655440000\",\n    \"mode\": \"SINGLE\",\n    \"status\": \"WAITING_USER\",\n    \"base_single\": \"https://api.example.com\",\n    \"created_at\": \"2026-05-14T10:30:00Z\"\n}"
                 },
                 {
+                  "name": "200 Run (FAILED - Dual)",
+                  "originalRequest": {
+                    "method": "GET",
+                    "header": [],
+                    "url": {
+                      "raw": "{{baseUrl}}/runs/14d40697-d6b6-4195-958c-6a2cb649641c",
+                      "host": ["{{baseUrl}}"],
+                      "path": ["runs", "14d40697-d6b6-4195-958c-6a2cb649641c"]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "_postman_previewlanguage": "json",
+                  "header": [{ "key": "Content-Type", "value": "application/json" }],
+                  "cookie": [],
+                  "body": "{\n    \"id\": \"14d40697-d6b6-4195-958c-6a2cb649641c\",\n    \"suite_id\": \"ddcc50ce-e0cc-424b-ab8d-95f957e4ea9b\",\n    \"mode\": \"DUAL\",\n    \"status\": \"FAILED\",\n    \"base_a\": \"http://mock:9001\",\n    \"base_b\": \"http://mock:9999\",\n    \"error\": \"Get \\\"http://mock:9999/product\\\": dial tcp 172.20.0.3:9999: connect: connection refused\",\n    \"created_at\": \"2026-12-02T13:17:28.203591178Z\"\n}"
+                },
+                {
                   "name": "404 Not Found",
                   "originalRequest": {
                     "method": "GET",
@@ -824,7 +1061,18 @@
                   "_postman_previewlanguage": "json",
                   "header": [{ "key": "Content-Type", "value": "application/json" }],
                   "cookie": [],
-                  "body": "{\n    \"error\": \"sql: no rows in result set\",\n    \"timestamp\": \"2026-05-14T10:30:00Z\"\n}"
+                  "body": "{\n    \"error\": \"run not found\",\n    \"timestamp\": \"2026-12-02T10:00:00Z\"\n}"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('run encontrada (200)', () => pm.response.to.have.status(200));"
+                    ],
+                    "type": "text/javascript"
+                  }
                 }
               ]
             },
@@ -838,7 +1086,7 @@
                   "host": ["{{baseUrl}}"],
                   "path": ["runs", "{{runId}}", "diffs"]
                 },
-                "description": "Retorna todos os diffs gerados pelo run. Cada diff corresponde a um step e inclui:\n- `passed` — se houve diferença\n- `diff_json` — array de changes com `path`, `before`, `after`\n- `summary` — resumo textual\n- `delta_latency_ms` — diferença de latência em ms (B-A ou AFTER-BEFORE)\n- `delta_bytes` — diferença de bytes na resposta"
+                "description": "Retorna todos os diffs gerados pelo run. Cada diff corresponde a um step e inclui:\n- `passed` — se os bodies são iguais (o status HTTP ainda não entra na comparação)\n- `diff_json` — array de changes com `path`, `before`, `after`\n- `summary` — resumo textual\n- `delta_latency_ms` — diferença de latência em ms (B-A ou AFTER-BEFORE)\n- `delta_bytes` — diferença de bytes na resposta\n- `before` / `after` — as respostas comparadas (A/B em DUAL, BEFORE/AFTER em SINGLE), com status, latência, bytes, hash e body"
               },
               "response": [
                 {
@@ -857,7 +1105,7 @@
                   "_postman_previewlanguage": "json",
                   "header": [{ "key": "Content-Type", "value": "application/json" }],
                   "cookie": [],
-                  "body": "[\n    {\n        \"id\": \"bb0e8400-e29b-41d4-a716-446655440006\",\n        \"run_id\": \"990e8400-e29b-41d4-a716-446655440004\",\n        \"step_id\": \"770e8400-e29b-41d4-a716-446655440002\",\n        \"passed\": true,\n        \"diff_json\": \"[]\",\n        \"summary\": \"no changes\",\n        \"delta_latency_ms\": -5,\n        \"delta_bytes\": 0\n    }\n]"
+                  "body": "[\n    {\n        \"id\": \"78bed99d-2f70-463b-8523-ff29bc994259\",\n        \"run_id\": \"3f70d4a5-ab4d-4ffc-aa46-99660d55d4f4\",\n        \"step_id\": \"d5aebaba-a94c-460b-a7df-2bfd29d7768b\",\n        \"passed\": true,\n        \"diff_json\": \"[]\",\n        \"summary\": \"no changes\",\n        \"delta_latency_ms\": 0,\n        \"delta_bytes\": 0,\n        \"before\": {\n            \"variant\": \"A\",\n            \"status_code\": 200,\n            \"latency_ms\": 2,\n            \"bytes\": 119,\n            \"body_hash\": \"443419abea18533842ce5efd293a2696be03af3c4022b61e548ba0ff8c07b594\",\n            \"body\": {\n                \"scenario\": \"body\",\n                \"method\": \"GET\",\n                \"path\": \"/product\",\n                \"product\": {\n                    \"id\": 42,\n                    \"name\": \"Widget\",\n                    \"price\": 19.99,\n                    \"currency\": \"USD\"\n                }\n            }\n        },\n        \"after\": {\n            \"variant\": \"B\",\n            \"status_code\": 200,\n            \"latency_ms\": 2,\n            \"bytes\": 119,\n            \"body_hash\": \"443419abea18533842ce5efd293a2696be03af3c4022b61e548ba0ff8c07b594\",\n            \"body\": {\n                \"scenario\": \"body\",\n                \"method\": \"GET\",\n                \"path\": \"/product\",\n                \"product\": {\n                    \"id\": 42,\n                    \"name\": \"Widget\",\n                    \"price\": 19.99,\n                    \"currency\": \"USD\"\n                }\n            }\n        }\n    }\n]"
                 },
                 {
                   "name": "200 Diffs (com diferenças)",
@@ -875,7 +1123,19 @@
                   "_postman_previewlanguage": "json",
                   "header": [{ "key": "Content-Type", "value": "application/json" }],
                   "cookie": [],
-                  "body": "[\n    {\n        \"id\": \"cc0e8400-e29b-41d4-a716-446655440007\",\n        \"run_id\": \"990e8400-e29b-41d4-a716-446655440004\",\n        \"step_id\": \"770e8400-e29b-41d4-a716-446655440002\",\n        \"passed\": false,\n        \"diff_json\": \"[{\\\"path\\\":\\\"$.price\\\",\\\"before\\\":100,\\\"after\\\":120},{\\\"path\\\":\\\"$.stock\\\",\\\"before\\\":50,\\\"after\\\":45}]\",\n        \"summary\": \"2 change(s)\",\n        \"delta_latency_ms\": 45,\n        \"delta_bytes\": 12\n    }\n]"
+                  "body": "[\n    {\n        \"id\": \"78bed99d-2f70-463b-8523-ff29bc994259\",\n        \"run_id\": \"3f70d4a5-ab4d-4ffc-aa46-99660d55d4f4\",\n        \"step_id\": \"d5aebaba-a94c-460b-a7df-2bfd29d7768b\",\n        \"passed\": false,\n        \"diff_json\": \"[{\\\"path\\\":\\\"$.product.price\\\",\\\"before\\\":19.99,\\\"after\\\":24.99},{\\\"path\\\":\\\"$.stock\\\",\\\"before\\\":null,\\\"after\\\":7}]\",\n        \"summary\": \"2 change(s)\",\n        \"delta_latency_ms\": 0,\n        \"delta_bytes\": 10,\n        \"before\": {\n            \"variant\": \"A\",\n            \"status_code\": 200,\n            \"latency_ms\": 2,\n            \"bytes\": 119,\n            \"body_hash\": \"443419abea18533842ce5efd293a2696be03af3c4022b61e548ba0ff8c07b594\",\n            \"body\": {\n                \"scenario\": \"body\",\n                \"method\": \"GET\",\n                \"path\": \"/product\",\n                \"product\": {\n                    \"id\": 42,\n                    \"name\": \"Widget\",\n                    \"price\": 19.99,\n                    \"currency\": \"USD\"\n                }\n            }\n        },\n        \"after\": {\n            \"variant\": \"B\",\n            \"status_code\": 200,\n            \"latency_ms\": 2,\n            \"bytes\": 129,\n            \"body_hash\": \"0f69caafde5364912d3fa83de47983e1b77dc41e86844ff441f2a4cb78291bf2\",\n            \"body\": {\n                \"scenario\": \"body\",\n                \"method\": \"GET\",\n                \"path\": \"/product\",\n                \"product\": {\n                    \"id\": 42,\n                    \"name\": \"Widget\",\n                    \"price\": 24.99,\n                    \"currency\": \"USD\"\n                },\n                \"stock\": 7\n            }\n        }\n    }\n]"
+                }
+              ],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('diffs (200)', () => pm.response.to.have.status(200));",
+                      "pm.test('um diff por step', () => pm.expect(pm.response.json().length).to.eql(1));"
+                    ],
+                    "type": "text/javascript"
+                  }
                 }
               ]
             }
@@ -885,8 +1145,52 @@
     },
     {
       "name": "Cleanup",
-      "description": "Remoção de dados. Fica no fim da collection para não apagar a suite antes dos outros requests.",
+      "description": "Remoção de dados. Fica no fim da collection para não apagar o step e a suite antes dos outros requests.",
       "item": [
+        {
+          "name": "Delete Step",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/steps/{{stepId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["steps", "{{stepId}}"]
+            },
+            "description": "Remove um step pelo ID. Retorna 204 sem body."
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/steps/{{stepId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["steps", "{{stepId}}"]
+                }
+              },
+              "status": "No Content",
+              "code": 204,
+              "_postman_previewlanguage": "text",
+              "header": [],
+              "cookie": [],
+              "body": ""
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('step removido (204)', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
         {
           "name": "Delete Suite",
           "request": {
@@ -953,6 +1257,17 @@
               "header": [{ "key": "Content-Type", "value": "application/json" }],
               "cookie": [],
               "body": "{\n    \"error\": \"suite has a run in progress\",\n    \"timestamp\": \"2026-12-02T10:00:00Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('suite removida (204)', () => pm.response.to.have.status(204));"
+                ],
+                "type": "text/javascript"
+              }
             }
           ]
         }
