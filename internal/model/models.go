@@ -41,6 +41,9 @@ type Snapshot struct {
 	LatencyMs  int64     `json:"latency_ms"`
 	Bytes      int64     `json:"bytes"`
 	CreatedAt  time.Time `json:"created_at"`
+	// HeadersJSON holds the response headers as a JSON object; nil for
+	// snapshots taken before headers were stored.
+	HeadersJSON *string `json:"-"`
 }
 
 type Diff struct {
@@ -52,4 +55,9 @@ type Diff struct {
 	Summary        string `json:"summary"`
 	DeltaLatencyMs int64  `json:"delta_latency_ms"`
 	DeltaBytes     int64  `json:"delta_bytes"`
+	// Per-part comparison; nil for diffs written before it was stored.
+	StatusMatch       *bool   `json:"-"`
+	HeadersMatch      *bool   `json:"-"`
+	BodyMatch         *bool   `json:"-"`
+	HeaderChangesJSON *string `json:"-"`
 }

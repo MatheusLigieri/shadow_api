@@ -36,6 +36,9 @@ type PostgresConfig struct {
 type RunnerConfig struct {
 	TimeoutMs       int64    `yaml:"timeout_ms"`
 	IgnoreJSONPaths []string `yaml:"ignore_json_paths"`
+	// IgnoreHeaders are response headers left out of the header comparison.
+	// When unset, diff.DefaultIgnoreHeaders is used.
+	IgnoreHeaders []string `yaml:"ignore_headers"`
 }
 
 func Load(path string) (*Config, error) {

@@ -18,3 +18,9 @@ runner:
   ignore_json_paths:
     - "$.timestamp"
     - "$.requestId"
+  # Response headers left out of the header comparison. Without this key the
+  # default is Date and Content-Length. X-Mock-Side differs on purpose in the mock.
+  ignore_headers:
+    - "Date"
+    - "Content-Length"
+    - "X-Mock-Side"

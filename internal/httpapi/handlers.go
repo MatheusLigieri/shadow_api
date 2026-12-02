@@ -307,13 +307,70 @@ type snapshotView struct {
 	LatencyMs  int64  `json:"latency_ms"`
 	Bytes      int64  `json:"bytes"`
 	BodyHash   string `json:"body_hash"`
-	Body       any    `json:"body"`
+	// Headers is null for snapshots taken before headers were stored.
+	Headers json.RawMessage `json:"headers"`
+	Body    any             `json:"body"`
+}
+
+// comparisonView says, per part of the response, whether the two sides are
+// "same" or "diff". Headers are "unknown" for runs from before headers were
+// stored.
+type comparisonView struct {
+	Status  string `json:"status"`
+	Headers string `json:"headers"`
+	Body    string `json:"body"`
 }
 
 type diffView struct {
 	model.Diff
-	Before *snapshotView `json:"before"`
-	After  *snapshotView `json:"after"`
+	Comparison    comparisonView  `json:"comparison"`
+	HeaderChanges json.RawMessage `json:"header_changes"`
+	Before        *snapshotView   `json:"before"`
+	After         *snapshotView   `json:"after"`
+}
+
+func sameOrDiff(match bool) string {
+	if match {
+		return "same"
+	}
+	return "diff"
+}
+
+// newDiffView fills the comparison from the stored columns, falling back to
+// the snapshots and the passed flag for diffs written before they existed.
+func newDiffView(d model.Diff, before, after *model.Snapshot) diffView {
+	v := diffView{Diff: d, HeaderChanges: json.RawMessage("[]")}
+	if before != nil {
+		v.Before = newSnapshotView(*before)
+	}
+	if after != nil {
+		v.After = newSnapshotView(*after)
+	}
+
+	switch {
+	case d.StatusMatch != nil:
+		v.Comparison.Status = sameOrDiff(*d.StatusMatch)
+	case before != nil && after != nil:
+		v.Comparison.Status = sameOrDiff(before.StatusCode == after.StatusCode)
+	default:
+		v.Comparison.Status = "unknown"
+	}
+
+	// Before the comparison columns, passed meant "bodies are equal".
+	bodyMatch := d.Passed
+	if d.BodyMatch != nil {
+		bodyMatch = *d.BodyMatch
+	}
+	v.Comparison.Body = sameOrDiff(bodyMatch)
+
+	v.Comparison.Headers = "unknown"
+	if d.HeadersMatch != nil {
+		v.Comparison.Headers = sameOrDiff(*d.HeadersMatch)
+	}
+	if d.HeaderChangesJSON != nil && json.Valid([]byte(*d.HeaderChangesJSON)) {
+		v.HeaderChanges = json.RawMessage(*d.HeaderChangesJSON)
+	}
+	return v
 }
 
 func (h *Handler) listDiffs(w http.ResponseWriter, r *http.Request, runID string) {
@@ -349,14 +406,14 @@ func (h *Handler) listDiffs(w http.ResponseWriter, r *http.Request, runID string
 
 	views := make([]diffView, 0, len(diffs))
 	for _, d := range diffs {
-		v := diffView{Diff: d}
+		var before, after *model.Snapshot
 		if s, ok := latest[d.StepID+"|"+beforeVariant]; ok {
-			v.Before = newSnapshotView(s)
+			before = &s
 		}
 		if s, ok := latest[d.StepID+"|"+afterVariant]; ok {
-			v.After = newSnapshotView(s)
+			after = &s
 		}
-		views = append(views, v)
+		views = append(views, newDiffView(d, before, after))
 	}
 	writeJSON(w, http.StatusOK, views)
 }
@@ -366,14 +423,19 @@ func newSnapshotView(s model.Snapshot) *snapshotView {
 	if json.Valid([]byte(s.Body)) {
 		body = json.RawMessage(s.Body)
 	}
-	return &snapshotView{
+	v := &snapshotView{
 		Variant:    s.Variant,
 		StatusCode: s.StatusCode,
 		LatencyMs:  s.LatencyMs,
 		Bytes:      s.Bytes,
 		BodyHash:   s.BodyHash,
+		Headers:    json.RawMessage("null"),
 		Body:       body,
 	}
+	if s.HeadersJSON != nil && json.Valid([]byte(*s.HeadersJSON)) {
+		v.Headers = json.RawMessage(*s.HeadersJSON)
+	}
+	return v
 }
 
 func (h *Handler) continueRun(w http.ResponseWriter, r *http.Request, runID string) {

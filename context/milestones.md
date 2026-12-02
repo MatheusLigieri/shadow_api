@@ -53,10 +53,10 @@ Já entregue: MVP completo (suites, steps, DUAL/SINGLE, snapshots, diff JSON/tex
 **Objetivo:** o diff detecta toda regressão relevante e não acusa diferença onde não há. É o que a ferramenta promete.
 
 **Escopo:**
-- **Status HTTP no diff:** uma resposta que passa de 200 para 500 com o mesmo body deve falhar. Hoje passa.
+- [x] **Status HTTP e headers no diff:** status diferente reprova o step; headers são comparados (menos os de `runner.ignore_headers`) e aparecem como `same`/`diff` em `comparison`, sem reprovar. `/diffs` devolve as duas respostas completas, com headers.
 - **Truncamento:** marcar quando o body foi cortado por `max_body_bytes`, gravar o tamanho real em `bytes` e não comparar JSON truncado como texto.
 - **`ignore_json_paths` com arrays e curingas:** `$.items[0].ts`, `$.items[*].id`.
-- **Ordem determinística no `diff_json`:** chaves ordenadas.
+- [x] **Ordem determinística no `diff_json`:** chaves ordenadas; diffs devolvidos na ordem de posição dos steps.
 - **Arrays:** avaliar comparação que não gere uma cascata de diferenças quando um item é inserido no início.
 
 - **Ruído de latência:** o cenário `same` mostrou `delta_latency_ms` de -11 ms só pela primeira conexão. Documentar a margem esperada antes de qualquer threshold de latência.
@@ -67,7 +67,7 @@ Já entregue: MVP completo (suites, steps, DUAL/SINGLE, snapshots, diff JSON/tex
 |---|---|---|
 | `same`, `ignored`, `slow` | passa | passa |
 | `body`, `text` | falha | falha |
-| `status` (200 vs 500) | **passa** | falha pelo status |
+| `status` (200 vs 500) | falha pelo status (PR #6) | falha pelo status |
 | `large` (bodies diferentes após 1 MiB) | **passa**: os dois são cortados no mesmo ponto, o JSON truncado vira texto e os prefixos são iguais | falha, ou fica marcado como truncado |
 | `array` (1 item inserido no início) | falha com 7 diferenças | falha com 1 diferença |
 
