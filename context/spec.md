@@ -116,6 +116,7 @@ Regras:
 - `POST /suites`
 - `GET /suites`
 - `GET /suites/{id}`
+- `DELETE /suites/{id}` (apaga steps, runs, snapshots e diffs; `409` se houver run `RUNNING`)
 
 ### Steps
 - `POST /suites/{id}/steps`

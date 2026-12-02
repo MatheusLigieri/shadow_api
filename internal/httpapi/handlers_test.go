@@ -527,7 +527,7 @@ func TestMethodNotAllowedUsesJSONError(t *testing.T) {
 		{http.MethodPost, "/health", "GET"},
 		{http.MethodPost, "/ready", "GET"},
 		{http.MethodDelete, "/suites", "GET, POST"},
-		{http.MethodPost, "/suites/x", "GET"},
+		{http.MethodPost, "/suites/x", "GET, DELETE"},
 		{http.MethodDelete, "/suites/x/steps", "GET, POST"},
 		{http.MethodGet, "/steps/x", "PUT, DELETE"},
 		{http.MethodGet, "/runs/dual", "POST"},

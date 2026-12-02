@@ -2,14 +2,23 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"shadow_api/internal/model"
 )
+
+// ErrSuiteHasRunningRun is returned by DeleteSuite when a run of the suite is
+// still RUNNING.
+var ErrSuiteHasRunningRun = errors.New("suite has a run in progress")
 
 type SuiteRepository interface {
 	CreateSuite(ctx context.Context, suite *model.Suite) error
 	ListSuites(ctx context.Context) ([]model.Suite, error)
 	GetSuite(ctx context.Context, id string) (*model.Suite, error)
+	// DeleteSuite removes the suite with its steps, runs, snapshots and diffs.
+	// It returns sql.ErrNoRows if the suite does not exist and
+	// ErrSuiteHasRunningRun if one of its runs is RUNNING.
+	DeleteSuite(ctx context.Context, id string) error
 }
 
 type SuiteStepRepository interface {

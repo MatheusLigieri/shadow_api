@@ -84,7 +84,7 @@ Já entregue: MVP completo (suites, steps, DUAL/SINGLE, snapshots, diff JSON/tex
 **Escopo:**
 - `PUT` e `DELETE /steps/{id}` respondem 404 para step inexistente.
 - `GET` e `POST /suites/{id}/steps` validam a suite e respondem 404.
-- `DELETE /suites/{id}` (hoje não há como apagar suites, e os testes de fumaça deixam dados para trás).
+- [x] `DELETE /suites/{id}`: apaga a suite com steps, runs, snapshots e diffs numa transação, sem depender do `ON DELETE CASCADE`; `404` se não existe, `409` se uma run está `RUNNING`.
 - Atualizar a collection Postman com `FAILED` e com os cenários do mock; decidir a remoção do `postman_collection.json` antigo.
 
 **Pronto quando:** OpenAPI, handlers e collection descrevem as mesmas respostas, com teste para cada 404 novo.
