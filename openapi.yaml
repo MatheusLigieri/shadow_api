@@ -461,7 +461,7 @@ paths:
       tags:
         - Runs
       summary: Get run diffs
-      description: Returns all differences found during run execution
+      description: Returns one entry per step, in step order, with the per-part comparison (status, headers, body), the header and body changes, and both full responses.
       parameters:
         - name: id
           in: path
@@ -618,11 +618,41 @@ components:
           format: uuid
         passed:
           type: boolean
+          description: True when the status code and the body match. Header differences do not fail a step.
+        comparison:
+          type: object
+          description: Whether each part of the two responses is the same.
+          properties:
+            status:
+              type: string
+              enum: [same, diff, unknown]
+            headers:
+              type: string
+              enum: [same, diff, unknown]
+              description: Ignores the headers in runner.ignore_headers (default Date, Content-Length). `unknown` for runs recorded before headers were stored.
+            body:
+              type: string
+              enum: [same, diff]
+        header_changes:
+          type: array
+          description: Headers that differ, sorted by name. A null value means the header is missing on that side.
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              before:
+                type: string
+                nullable: true
+              after:
+                type: string
+                nullable: true
         diff_json:
           type: string
-          description: JSON array with changes
+          description: JSON array with the body changes (`path`, `before`, `after`), sorted by path
         summary:
           type: string
+          description: For example `status 200 -> 500; 2 change(s); 1 header change(s)`, or `no changes`
         delta_latency_ms:
           type: integer
           description: Latency difference in milliseconds (B minus A, or AFTER minus BEFORE)
@@ -655,6 +685,12 @@ components:
         body_hash:
           type: string
           description: SHA256 of the stored body
+        headers:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: string
+          description: Response headers (repeated values joined with ", "). Null for runs recorded before headers were stored.
         body:
           description: Full stored body (truncated to max_body_bytes). Returned as JSON when the body is valid JSON, otherwise as a string.
 

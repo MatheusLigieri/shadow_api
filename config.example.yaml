@@ -18,3 +18,8 @@ runner:
   ignore_json_paths:
     - "$.timestamp"
     - "$.requestId"
+  # Response headers left out of the header comparison (case-insensitive).
+  # Without this key the default is Date and Content-Length.
+  ignore_headers:
+    - "Date"
+    - "Content-Length"

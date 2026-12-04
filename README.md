@@ -7,7 +7,8 @@ API em Go para executar sequências de requests HTTP e comparar respostas para d
 - Core MVP implemented: suites, steps, sequential DUAL and SINGLE runs, snapshots, body diffs, and persisted latency/size deltas.
 - `go test ./...` passes on the current `chore/infra` branch.
 - Docker/Postgres smoke flow (Swagger UI, health/readiness, DUAL and SINGLE runs, diffs) last passed on 2026-11-05. Start the stack with `docker compose up -d --build`.
-- Known gaps: response HTTP status codes are stored but not included in diff comparisons; `extractors_json` is validated and persisted but not executed; `PUT`/`DELETE /steps/{id}` report success for a step that does not exist. See [the status doc](context/planejamento-status.md).
+- Comparison: each step compares status code, response headers and body; `GET /runs/{id}/diffs` returns `comparison` (`same`/`diff` per part), `header_changes` and both full responses. A step fails when the status or the body differs; header differences are reported but do not fail it. Headers in `runner.ignore_headers` (default `Date`, `Content-Length`) are not compared.
+- Known gaps: `extractors_json` is validated and persisted but not executed; `PUT`/`DELETE /steps/{id}` report success for a step that does not exist. See [the status doc](context/planejamento-status.md).
 
 ## Documentation
 

@@ -5,8 +5,131 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"sort"
 	"strings"
 )
+
+// DefaultIgnoreHeaders are skipped when comparing headers unless the config
+// sets its own list: Date changes on every call and Content-Length is already
+// reported as delta_bytes.
+var DefaultIgnoreHeaders = []string{"Date", "Content-Length"}
+
+// Response is one side of a comparison.
+type Response struct {
+	StatusCode int
+	Headers    map[string]string
+	Body       string
+}
+
+// HeaderChange is a header that differs between the sides. A nil value means
+// the header is missing on that side.
+type HeaderChange struct {
+	Name   string  `json:"name"`
+	Before *string `json:"before"`
+	After  *string `json:"after"`
+}
+
+// Comparison is the result of comparing two responses part by part.
+type Comparison struct {
+	StatusMatch       bool
+	HeadersMatch      bool
+	BodyMatch         bool
+	Passed            bool // body and status match; headers are informational
+	DiffJSON          string
+	HeaderChangesJSON string
+	Summary           string
+}
+
+// Compare compares status code, headers and body of two responses.
+func Compare(before, after Response, ignoreJSONPaths, ignoreHeaders []string) Comparison {
+	body := CompareBodies(before.Body, after.Body, ignoreJSONPaths)
+	headerChanges := CompareHeaders(before.Headers, after.Headers, ignoreHeaders)
+	headersJSON, _ := json.Marshal(headerChanges)
+
+	c := Comparison{
+		StatusMatch:       before.StatusCode == after.StatusCode,
+		HeadersMatch:      len(headerChanges) == 0,
+		BodyMatch:         body.Passed,
+		DiffJSON:          body.DiffJSON,
+		HeaderChangesJSON: string(headersJSON),
+	}
+	c.Passed = c.StatusMatch && c.BodyMatch
+
+	var parts []string
+	if !c.StatusMatch {
+		parts = append(parts, fmt.Sprintf("status %d -> %d", before.StatusCode, after.StatusCode))
+	}
+	if !c.BodyMatch {
+		parts = append(parts, body.Summary)
+	}
+	if !c.HeadersMatch {
+		parts = append(parts, fmt.Sprintf("%d header change(s)", len(headerChanges)))
+	}
+	c.Summary = "no changes"
+	if len(parts) > 0 {
+		c.Summary = strings.Join(parts, "; ")
+	}
+	return c
+}
+
+// CompareHeaders returns the headers that differ, sorted by name. Names are
+// compared case-insensitively; names in ignore are skipped.
+func CompareHeaders(before, after map[string]string, ignore []string) []HeaderChange {
+	skip := make(map[string]bool, len(ignore))
+	for _, name := range ignore {
+		skip[http.CanonicalHeaderKey(strings.TrimSpace(name))] = true
+	}
+	canon := func(h map[string]string) map[string]string {
+		out := make(map[string]string, len(h))
+		for k, v := range h {
+			if k = http.CanonicalHeaderKey(k); !skip[k] {
+				out[k] = v
+			}
+		}
+		return out
+	}
+	a, b := canon(before), canon(after)
+
+	names := make([]string, 0, len(a)+len(b))
+	for k := range a {
+		names = append(names, k)
+	}
+	for k := range b {
+		if _, ok := a[k]; !ok {
+			names = append(names, k)
+		}
+	}
+	sort.Strings(names)
+
+	changes := make([]HeaderChange, 0)
+	for _, name := range names {
+		va, okA := a[name]
+		vb, okB := b[name]
+		if okA && okB && va == vb {
+			continue
+		}
+		c := HeaderChange{Name: name}
+		if okA {
+			c.Before = &va
+		}
+		if okB {
+			c.After = &vb
+		}
+		changes = append(changes, c)
+	}
+	return changes
+}
+
+// FlattenHeaders turns response headers into name -> value, joining repeated
+// values with ", ".
+func FlattenHeaders(h http.Header) map[string]string {
+	out := make(map[string]string, len(h))
+	for k, v := range h {
+		out[http.CanonicalHeaderKey(k)] = strings.Join(v, ", ")
+	}
+	return out
+}
 
 type Change struct {
 	Path   string `json:"path"`
@@ -101,7 +224,12 @@ func diffJSON(a any, b any, path string, changes *[]Change) {
 		for k := range vb {
 			seen[k] = struct{}{}
 		}
+		keys := make([]string, 0, len(seen))
 		for k := range seen {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
 			np := path + "." + k
 			diffJSON(va[k], vb[k], np, changes)
 		}

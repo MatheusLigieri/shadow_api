@@ -44,18 +44,7 @@ func (r *Runner) RunDual(ctx context.Context, run *model.Run, steps []model.Suit
 			return err
 		}
 
-		res := diff.CompareBodies(snapA.Body, snapB.Body, r.cfg.Runner.IgnoreJSONPaths)
-		d := &model.Diff{
-			ID:             uuid.NewString(),
-			RunID:          run.ID,
-			StepID:         step.ID,
-			Passed:         res.Passed,
-			DiffJSON:       res.DiffJSON,
-			Summary:        res.Summary,
-			DeltaLatencyMs: snapB.LatencyMs - snapA.LatencyMs,
-			DeltaBytes:     snapB.Bytes - snapA.Bytes,
-		}
-		if err := r.repo.CreateDiff(ctx, d); err != nil {
+		if err := r.repo.CreateDiff(ctx, r.compare(run.ID, step.ID, snapA, snapB)); err != nil {
 			return err
 		}
 	}
@@ -82,22 +71,47 @@ func (r *Runner) RunSingleAfter(ctx context.Context, run *model.Run, steps []mod
 		if err != nil {
 			return err
 		}
-		res := diff.CompareBodies(snapBefore.Body, snapAfter.Body, r.cfg.Runner.IgnoreJSONPaths)
-		d := &model.Diff{
-			ID:             uuid.NewString(),
-			RunID:          run.ID,
-			StepID:         step.ID,
-			Passed:         res.Passed,
-			DiffJSON:       res.DiffJSON,
-			Summary:        res.Summary,
-			DeltaLatencyMs: snapAfter.LatencyMs - snapBefore.LatencyMs,
-			DeltaBytes:     snapAfter.Bytes - snapBefore.Bytes,
-		}
-		if err := r.repo.CreateDiff(ctx, d); err != nil {
+		if err := r.repo.CreateDiff(ctx, r.compare(run.ID, step.ID, snapBefore, snapAfter)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// compare builds the diff of one step from its two snapshots: status code,
+// headers and body. The step passes when status and body match.
+func (r *Runner) compare(runID, stepID string, before, after *model.Snapshot) *model.Diff {
+	ignoreHeaders := r.cfg.Runner.IgnoreHeaders
+	if ignoreHeaders == nil {
+		ignoreHeaders = diff.DefaultIgnoreHeaders
+	}
+	c := diff.Compare(
+		diff.Response{StatusCode: before.StatusCode, Headers: snapshotHeaders(before), Body: before.Body},
+		diff.Response{StatusCode: after.StatusCode, Headers: snapshotHeaders(after), Body: after.Body},
+		r.cfg.Runner.IgnoreJSONPaths, ignoreHeaders,
+	)
+	return &model.Diff{
+		ID:                uuid.NewString(),
+		RunID:             runID,
+		StepID:            stepID,
+		Passed:            c.Passed,
+		DiffJSON:          c.DiffJSON,
+		Summary:           c.Summary,
+		DeltaLatencyMs:    after.LatencyMs - before.LatencyMs,
+		DeltaBytes:        after.Bytes - before.Bytes,
+		StatusMatch:       &c.StatusMatch,
+		HeadersMatch:      &c.HeadersMatch,
+		BodyMatch:         &c.BodyMatch,
+		HeaderChangesJSON: &c.HeaderChangesJSON,
+	}
+}
+
+func snapshotHeaders(s *model.Snapshot) map[string]string {
+	headers := map[string]string{}
+	if s.HeadersJSON != nil {
+		_ = json.Unmarshal([]byte(*s.HeadersJSON), &headers)
+	}
+	return headers
 }
 
 func (r *Runner) executeStep(ctx context.Context, runID string, step model.SuiteStep, variant string, base string) (*model.Snapshot, error) {
@@ -137,17 +151,24 @@ func (r *Runner) executeStep(ctx context.Context, runID string, step model.Suite
 
 	elapsed := time.Since(start)
 
+	headersJSON, err := json.Marshal(diff.FlattenHeaders(resp.Header))
+	if err != nil {
+		return nil, err
+	}
+	headers := string(headersJSON)
+
 	snap := &model.Snapshot{
-		ID:         uuid.NewString(),
-		RunID:      runID,
-		StepID:     step.ID,
-		Variant:    variant,
-		StatusCode: resp.StatusCode,
-		Body:       string(data),
-		BodyHash:   diff.HashBody(string(data)),
-		LatencyMs:  elapsed.Milliseconds(),
-		Bytes:      int64(len(data)),
-		CreatedAt:  time.Now().UTC(),
+		HeadersJSON: &headers,
+		ID:          uuid.NewString(),
+		RunID:       runID,
+		StepID:      step.ID,
+		Variant:     variant,
+		StatusCode:  resp.StatusCode,
+		Body:        string(data),
+		BodyHash:    diff.HashBody(string(data)),
+		LatencyMs:   elapsed.Milliseconds(),
+		Bytes:       int64(len(data)),
+		CreatedAt:   time.Now().UTC(),
 	}
 	if err := r.repo.CreateSnapshot(ctx, snap); err != nil {
 		return nil, err
