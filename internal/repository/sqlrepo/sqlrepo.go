@@ -62,6 +62,52 @@ func (r *SQLRepository) GetSuite(ctx context.Context, id string) (*model.Suite, 
 	return &s, nil
 }
 
+// DeleteSuite deletes the suite's rows explicitly instead of relying on
+// ON DELETE CASCADE, which SQLite only applies on connections that enabled
+// foreign keys.
+func (r *SQLRepository) DeleteSuite(ctx context.Context, id string) (err error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+
+	var exists int
+	if err = tx.QueryRowContext(ctx, "SELECT 1 FROM suite WHERE id = "+r.placeholder(1), id).Scan(&exists); err != nil {
+		return err
+	}
+	var running int
+	if err = tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM run WHERE suite_id = "+r.placeholder(1)+" AND status = 'RUNNING'", id).Scan(&running); err != nil {
+		return err
+	}
+	if running > 0 {
+		return repository.ErrSuiteHasRunningRun
+	}
+
+	bySuite := " WHERE run_id IN (SELECT id FROM run WHERE suite_id = " + r.placeholder(1) +
+		") OR step_id IN (SELECT id FROM suite_step WHERE suite_id = " + r.placeholder(2) + ")"
+	statements := []struct {
+		query string
+		args  []any
+	}{
+		{"DELETE FROM diff" + bySuite, []any{id, id}},
+		{"DELETE FROM snapshot" + bySuite, []any{id, id}},
+		{"DELETE FROM run WHERE suite_id = " + r.placeholder(1), []any{id}},
+		{"DELETE FROM suite_step WHERE suite_id = " + r.placeholder(1), []any{id}},
+		{"DELETE FROM suite WHERE id = " + r.placeholder(1), []any{id}},
+	}
+	for _, s := range statements {
+		if _, err = tx.ExecContext(ctx, s.query, s.args...); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (r *SQLRepository) CreateStep(ctx context.Context, step *model.SuiteStep) error {
 	q := "INSERT INTO suite_step (id, suite_id, position, method, path, headers_json, body_text, extractors_json) VALUES (" +
 		r.placeholder(1) + ", " + r.placeholder(2) + ", " + r.placeholder(3) + ", " + r.placeholder(4) + ", " + r.placeholder(5) + ", " + r.placeholder(6) + ", " + r.placeholder(7) + ", " + r.placeholder(8) + ")"

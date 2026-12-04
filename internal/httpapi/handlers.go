@@ -110,8 +110,10 @@ func (h *Handler) handleSuitesByID(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		h.getSuite(w, r, path)
+	case http.MethodDelete:
+		h.deleteSuite(w, r, path)
 	default:
-		writeMethodNotAllowed(w, http.MethodGet)
+		writeMethodNotAllowed(w, http.MethodGet, http.MethodDelete)
 	}
 }
 
@@ -470,6 +472,20 @@ func (h *Handler) getSuite(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	writeJSON(w, http.StatusOK, suite)
+}
+
+func (h *Handler) deleteSuite(w http.ResponseWriter, r *http.Request, id string) {
+	err := h.repo.DeleteSuite(r.Context(), id)
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.Is(err, sql.ErrNoRows):
+		writeError(w, http.StatusNotFound, errors.New("suite not found"))
+	case errors.Is(err, repository.ErrSuiteHasRunningRun):
+		writeError(w, http.StatusConflict, err)
+	default:
+		writeError(w, http.StatusInternalServerError, err)
+	}
 }
 
 func (h *Handler) createStep(w http.ResponseWriter, r *http.Request, suiteID string) {

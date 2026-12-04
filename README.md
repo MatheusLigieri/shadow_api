@@ -87,6 +87,7 @@ goose -dir ./migrations/postgres postgres "postgres://user:pass@localhost/db?ssl
 - `POST /suites` - Create suite
 - `GET /suites` - List suites
 - `GET /suites/{id}` - Get suite by ID
+- `DELETE /suites/{id}` - Delete suite with its steps, runs, snapshots and diffs (`409` while a run is `RUNNING`)
 
 ### Steps
 - `POST /suites/{id}/steps` - Create step

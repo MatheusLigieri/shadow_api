@@ -148,6 +148,35 @@ paths:
                 $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+        - Suites
+      summary: Delete a suite
+      description: Deletes the suite together with its steps, runs, snapshots and diffs. Refused while a run of the suite is RUNNING.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Suite and all its data deleted
+        '404':
+          description: Suite not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A run of the suite is RUNNING
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /suites/{id}/steps:
     post:
