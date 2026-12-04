@@ -38,6 +38,23 @@ services:
     networks:
       - shadow-network
 
+  # Optional mock target API. Only started with: docker compose --profile mock up
+  # From the api container use base_a http://mock:9001 and base_b http://mock:9002.
+  mock:
+    build:
+      context: .
+      dockerfile: Dockerfile.mock
+    container_name: shadow-mock
+    profiles: ["mock"]
+    environment:
+      - MOCK_ADDR_A=:9001
+      - MOCK_ADDR_B=:9002
+    ports:
+      - "9001:9001"
+      - "9002:9002"
+    networks:
+      - shadow-network
+
 volumes:
   postgres_data:
 

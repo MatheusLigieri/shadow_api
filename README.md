@@ -15,6 +15,7 @@ API em Go para executar sequências de requests HTTP e comparar respostas para d
 - **OpenAPI Spec:** [openapi.yaml](openapi.yaml)
 - **Unified Postman Collection:** [shadow_api_collection.json](shadow_api_collection.json)
 - **Project context:** [spec](context/spec.md), [current status](context/planejamento-status.md), [handoff checklist](context/todo.md)
+- **Mock target API (for local runs and tests):** [documentation/mock-api.md](documentation/mock-api.md)
 
 ### Import Postman Collection
 

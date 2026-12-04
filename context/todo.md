@@ -3,6 +3,8 @@
 ## Objetivo
 Guia rapido de handoff para o agent com o status real do projeto (feito e pendente), sincronizado com `planejamento-status.md`.
 
+A ordem de entrega dos itens em aberto, agrupados em marcos (M0-M6), esta em [milestones.md](milestones.md).
+
 ## Feito
 - [x] Estrutura base em Go com configuracao YAML
 - [x] Repositorio SQL com suporte SQLite e Postgres

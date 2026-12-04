@@ -1,0 +1,16 @@
+# Mock target API for Shadow API runs (see documentation/mock-api.md).
+FROM golang:1.23-alpine AS builder
+
+WORKDIR /build
+
+COPY go.mod go.sum ./
+COPY cmd/mockapi ./cmd/mockapi
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /mockapi ./cmd/mockapi
+
+FROM scratch
+
+COPY --from=builder /mockapi /mockapi
+
+EXPOSE 9001 9002
+
+ENTRYPOINT ["/mockapi"]
