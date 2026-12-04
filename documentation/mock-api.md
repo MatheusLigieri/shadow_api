@@ -15,6 +15,11 @@ bases, so the mock tells A from B by the listener a request arrives on, not by a
 header. Every response carries an `X-Mock-Side` header, which Shadow API does not
 compare.
 
+Postman: [mock_api_collection.json](../mock_api_collection.json) calls the mock
+directly (Admin, one A/B pair per scenario, Errors), with tests for what each
+scenario changes. [shadow_api_collection.json](../shadow_api_collection.json)
+runs the Shadow API against it.
+
 ## Running
 
 Locally:

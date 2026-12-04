@@ -1,0 +1,757 @@
+{
+  "info": {
+    "_postman_id": "shadow-mock-api-v1",
+    "name": "Shadow API - Mock Target",
+    "description": "API de mock usada como alvo das runs da Shadow API (`cmd/mockapi`, ver `documentation/mock-api.md`).\n\nDois listeners: lado **A** em `mockA` (padrão http://localhost:9001) e lado **B** em `mockB` (padrão http://localhost:9002). Qualquer método e path respondem; o header `X-Mock-Scenario` escolhe como B difere de A, e toda resposta traz `X-Mock-Side`.\n\nPara subir: `go run ./cmd/mockapi` ou `docker compose --profile mock up -d mock`.\n\nPastas:\n- **Admin** — health e troca de lado (simula um deploy no modo SINGLE)\n- **Scenarios** — um par A/B por cenário, com testes do que deve mudar entre os lados\n- **Errors** — cenário desconhecido e endpoint admin inexistente\n\nA collection pode rodar inteira no Collection Runner; a pasta Admin termina com a porta 9001 de volta no lado A.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "mockA",
+      "value": "http://localhost:9001",
+      "type": "string"
+    },
+    {
+      "key": "mockB",
+      "value": "http://localhost:9002",
+      "type": "string"
+    },
+    {
+      "key": "delayMs",
+      "value": "500",
+      "type": "string"
+    },
+    {
+      "key": "sizeBytes",
+      "value": "2097152",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Admin",
+      "description": "Endpoints de controle do mock, sob `/__mock/`. Não usam `X-Mock-Scenario`.",
+      "item": [
+        {
+          "name": "Health A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('listener A ok', () => pm.expect(pm.response.json().status).to.eql('ok'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mockA}}/__mock/health",
+              "host": ["{{mockA}}"],
+              "path": ["__mock", "health"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Health B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('listener B ok', () => pm.expect(pm.response.json().listener).to.eql('B'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mockB}}/__mock/health",
+              "host": ["{{mockB}}"],
+              "path": ["__mock", "health"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Side (9001)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mockA}}/__mock/side",
+              "host": ["{{mockA}}"],
+              "path": ["__mock", "side"]
+            },
+            "description": "Mostra qual lado a porta 9001 está servindo."
+          },
+          "response": []
+        },
+        {
+          "name": "Set Side B (9001 simulates deploy)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('9001 agora serve B', () => pm.expect(pm.response.json().side).to.eql('B'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{mockA}}/__mock/side?side=B",
+              "host": ["{{mockA}}"],
+              "path": ["__mock", "side"],
+              "query": [{ "key": "side", "value": "B" }]
+            },
+            "description": "Faz a porta 9001 responder como o lado B. É assim que o modo SINGLE simula um deploy entre o BEFORE e o AFTER. O lado também pode ir no body (`B`)."
+          },
+          "response": []
+        },
+        {
+          "name": "Product on 9001 after deploy",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                  "pm.test('resposta do lado B', () => pm.expect(pm.response.json().stock).to.eql(7));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Mock-Scenario", "value": "body" }],
+            "url": {
+              "raw": "{{mockA}}/product",
+              "host": ["{{mockA}}"],
+              "path": ["product"]
+            },
+            "description": "Mesmo request de antes, agora respondido como lado B: preço 24.99 e campo `stock`."
+          },
+          "response": []
+        },
+        {
+          "name": "Set Side A (9001 back to A)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('9001 voltou para A', () => pm.expect(pm.response.json().side).to.eql('A'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "text/plain" }],
+            "body": {
+              "mode": "raw",
+              "raw": "A"
+            },
+            "url": {
+              "raw": "{{mockA}}/__mock/side",
+              "host": ["{{mockA}}"],
+              "path": ["__mock", "side"]
+            },
+            "description": "Devolve a porta 9001 para o lado A, passando o lado no body."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Scenarios",
+      "description": "Um par A/B por cenário. Os testes conferem o que muda entre os lados, que é o que a Shadow API deve detectar.",
+      "item": [
+        {
+          "name": "same — respostas iguais",
+          "description": "A e B devolvem exatamente o mesmo JSON. Uma run deve passar sem diferenças.",
+          "item": [
+            {
+              "name": "A — same",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "same" }],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — same",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('price igual ao A', () => pm.expect(pm.response.json().product.price).to.eql(19.99));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "same" }],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "body — JSON diferente",
+          "description": "B muda `product.price` (19.99 → 24.99) e adiciona `stock`. Uma run deve falhar com 2 diferenças.",
+          "item": [
+            {
+              "name": "A — body",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('price 19.99', () => pm.expect(pm.response.json().product.price).to.eql(19.99));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "body" }],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — body",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('price 24.99 e stock 7', () => { const b = pm.response.json(); pm.expect(b.product.price).to.eql(24.99); pm.expect(b.stock).to.eql(7); });"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "body" }],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "ignored — só campos voláteis mudam",
+          "description": "`timestamp` e `requestId` mudam a cada chamada; o resto é igual. Com esses campos em `ignore_json_paths`, a run passa.",
+          "item": [
+            {
+              "name": "A — ignored",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('tem timestamp e requestId', () => { const b = pm.response.json(); pm.expect(b.timestamp).to.be.a('string'); pm.expect(b.requestId).to.include('req-a-'); });"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "ignored" }],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — ignored",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('requestId do lado B', () => pm.expect(pm.response.json().requestId).to.include('req-b-'));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "ignored" }],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "status — 200 vs 500 com o mesmo body",
+          "description": "B responde 500 com o mesmo body. Hoje a run passa, porque o status HTTP ainda não entra no diff (M2).",
+          "item": [
+            {
+              "name": "A — status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "status" }],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — status",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 500', () => pm.response.to.have.status(500));",
+                      "pm.test('mesmo body do A', () => pm.expect(pm.response.json().product.price).to.eql(19.99));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "status" }],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "array — item inserido no início",
+          "description": "B insere `{id: 0, name: \"zero\"}` no início de `items`. Hoje a run acusa 7 diferenças em cascata em vez de 1 (M2).",
+          "item": [
+            {
+              "name": "A — array",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('3 itens', () => pm.expect(pm.response.json().items.length).to.eql(3));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "array" }],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — array",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('4 itens, começando por zero', () => { const items = pm.response.json().items; pm.expect(items.length).to.eql(4); pm.expect(items[0].name).to.eql('zero'); });"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "array" }],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "text — corpo em texto puro",
+          "description": "Resposta `text/plain`; B muda a linha `version`. A run compara como texto.",
+          "item": [
+            {
+              "name": "A — text",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('texto 1.0.0', () => pm.expect(pm.response.text()).to.include('version: 1.0.0'));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "text" }],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — text",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('texto 1.1.0', () => pm.expect(pm.response.text()).to.include('version: 1.1.0'));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Mock-Scenario", "value": "text" }],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "slow — B demora",
+          "description": "B espera `X-Mock-Delay-Ms` (padrão 300, máximo 10000) antes de responder; o body é igual. Aparece no `delta_latency_ms`. Acima do `timeout_ms` da API, a run termina em `FAILED`.",
+          "item": [
+            {
+              "name": "A — slow",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Mock-Scenario",
+                    "value": "slow"
+                  },
+                  {
+                    "key": "X-Mock-Delay-Ms",
+                    "value": "{{delayMs}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — slow",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('B demora pelo menos delayMs', () => pm.expect(pm.response.responseTime).to.be.above(Number(pm.collectionVariables.get('delayMs')) - 1));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Mock-Scenario",
+                    "value": "slow"
+                  },
+                  {
+                    "key": "X-Mock-Delay-Ms",
+                    "value": "{{delayMs}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "large — body grande que só difere no fim",
+          "description": "Body JSON de cerca de `X-Mock-Size-Bytes` (padrão 2 MiB, máximo 16 MiB) em que só o último campo, `tail`, muda. Com `max_body_bytes` de 1 MiB a diferença é cortada e hoje a run passa (M2).",
+          "item": [
+            {
+              "name": "A — large",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado A', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('A'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('termina com tail A', () => pm.expect(pm.response.text().endsWith('\"tail\":\"A\"}')).to.eql(true));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Mock-Scenario",
+                    "value": "large"
+                  },
+                  {
+                    "key": "X-Mock-Size-Bytes",
+                    "value": "{{sizeBytes}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{mockA}}/product",
+                  "host": ["{{mockA}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "B — large",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "exec": [
+                      "pm.test('lado B', () => pm.expect(pm.response.headers.get('X-Mock-Side')).to.eql('B'));",
+                      "pm.test('status 200', () => pm.response.to.have.status(200));",
+                      "pm.test('termina com tail B', () => pm.expect(pm.response.text().endsWith('\"tail\":\"B\"}')).to.eql(true));"
+                    ],
+                    "type": "text/javascript"
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "X-Mock-Scenario",
+                    "value": "large"
+                  },
+                  {
+                    "key": "X-Mock-Size-Bytes",
+                    "value": "{{sizeBytes}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{mockB}}/product",
+                  "host": ["{{mockB}}"],
+                  "path": ["product"]
+                }
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Errors",
+      "description": "Respostas de erro do próprio mock.",
+      "item": [
+        {
+          "name": "Unknown scenario (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 400', () => pm.response.to.have.status(400));",
+                  "pm.test('lista os cenários válidos', () => pm.expect(pm.response.json().valid_scenarios).to.include('body'));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Mock-Scenario", "value": "nope" }],
+            "url": {
+              "raw": "{{mockA}}/product",
+              "host": ["{{mockA}}"],
+              "path": ["product"]
+            },
+            "description": "Um cenário desconhecido responde 400 com a lista dos válidos em `valid_scenarios`."
+          },
+          "response": []
+        },
+        {
+          "name": "Unknown admin endpoint (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mockA}}/__mock/nope",
+              "host": ["{{mockA}}"],
+              "path": ["__mock", "nope"]
+            },
+            "description": "Endpoint admin inexistente responde 404 com a lista dos endpoints."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

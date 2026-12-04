@@ -14,12 +14,15 @@ API em Go para executar sequências de requests HTTP e comparar respostas para d
 - **Swagger UI:** http://localhost:8080/docs/
 - **OpenAPI Spec:** [openapi.yaml](openapi.yaml)
 - **Unified Postman Collection:** [shadow_api_collection.json](shadow_api_collection.json)
+- **Mock API Postman Collection:** [mock_api_collection.json](mock_api_collection.json)
 - **Project context:** [spec](context/spec.md), [current status](context/planejamento-status.md), [handoff checklist](context/todo.md)
 - **Mock target API (for local runs and tests):** [documentation/mock-api.md](documentation/mock-api.md)
 
 ### Import Postman Collection
 
-Import `shadow_api_collection.json` into Postman. It contains Infra, Suites, Steps, and Runs folders. Set `baseUrl` to `http://localhost:8080`; `suiteId`, `stepId`, and `runId` are collection variables used by the requests.
+Import `shadow_api_collection.json` into Postman. It contains Infra, Suites, Steps, Runs, and Cleanup folders and runs end to end, in order, in the Collection Runner against the Docker Compose API and mock (`docker compose --profile mock up -d`): it creates a suite with one step that calls the mock, runs DUAL (including one that ends `FAILED`) and SINGLE (switching the mock's side to simulate a deploy), reads the diffs, and deletes the step and the suite. Set `baseUrl` to `http://localhost:8080`; `baseA`/`baseB`/`baseSingle` are the bases the API calls (`http://mock:9001`/`http://mock:9002` from Docker, `http://localhost:9001`/`http://localhost:9002` with `go run`); `mockScenario` picks the mock scenario; `suiteId`, `stepId`, `runId`, and `failedRunId` are filled in by the requests.
+
+Import `mock_api_collection.json` to call the mock directly: health and side switching, one A/B pair per scenario with tests for what differs, and the error responses.
 
 ## Quick Start
 
